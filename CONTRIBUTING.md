@@ -17,13 +17,22 @@ To contribute, please follow these steps:
    - Run the linter with `pnpm lint` command.
 5. **Commit Your Changes**: Commit your changes with a clear and descriptive commit message. We recommend using the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format.
 6. **Push to Your Fork**: Push your changes to your fork on GitHub.
-7. **Create a Pull Request**: Open a pull request to the `main` branch of the original repository. In the pull request, include:
-   - A clear title that summarizes your changes.
-   - If your PR documents a change in the [Tiptap repository](https://github.com/ueberdosis/tiptap), add a link to the PR in the Tiptap repository that introduced that change.
-   - Add links to any issues or discussions that are related to your changes.
-   - A detailed description of the changes you made.
-   - Any relevant information that will help the maintainers understand your changes.
-8. **Review and Merge**: Wait for a maintainer to review your changes. Once approved, your changes will be merged.
+7. Open a pull request to `main` in `ueberdosis/tiptap-docs` and [choose a pull request template](#choose-a-pull-request-template).
+8. Follow the [review process](#reviewing-and-merging-the-pr).
+
+### Choose a pull request template
+
+GitHub fills in the [human template](.github/pull_request_template.md) by default. Agents use the [agent template](.github/PULL_REQUEST_TEMPLATE/agent.md) through the [create-pr skill](.agents/skills/create-pr/SKILL.md). To select the agent template on GitHub, add `?quick_pull=1&template=agent.md` to the compare URL, or append `&template=agent.md` if the URL already includes query parameters.
+
+Link the public issue, discussion, or preview when it gives reviewers context. If the docs cover a product change, link the public implementation PR, release, or source when available. Use `Fixes` or `Closes` only for issues this PR resolves.
+
+Keep private links, IDs, and customer details out of public PRs. If you used AI, say what it helped with in a separate closing paragraph.
+
+### Reviewing and merging the PR
+
+Start with an independent agent review before maintainer approval. If you cannot request one, ask a maintainer in the PR to arrange it. Resolve findings and share any gaps in verification.
+
+A maintainer reviews the evidence and approves the PR before merge. In Review or Review focus, call out decisions where their judgment matters, such as which product versions a guide should cover or whether a URL change needs a redirect.
 
 ## Feature Catalog
 
