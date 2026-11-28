@@ -21,7 +21,7 @@ See the [examples](references/examples.md) for a small link correction and a sit
 - Use public references throughout the title and body. Keep private links, IDs, titles, quotes, and customer details out of the PR. Use `Fixes` or `Closes` only for issues the PR resolves. For an issue in another repository, use its full public URL.
 - Keep Review for material maintainer decisions. Start each item with a verified file and line range pinned to the PR head, or the base for removed text or code. Explain what the lines propose, what the maintainer needs to decide, and what automation cannot settle. Omit Review when there is no such decision.
 - In Verification, report what you checked and what you observed. For rendered changes, open the affected page in a local or deployment preview and check the relevant navigation, links, examples, or embeds. For docs claims, check the applicable product source or tests. Attribute checks reported by CI or another person and state gaps that could affect merge.
-- Apply [unslop](../unslop/SKILL.md). Keep the template's AI disclosure as a separate closing paragraph and say what AI helped with.
+- Apply [unslop](../unslop/SKILL.md). In a separate closing paragraph, say what AI helped with. Use "This PR was created by an AI Agent" only when an agent opened the PR. For a human-created PR, describe the AI assistance, such as drafting the description or revising the changes.
 
 ## Open or update the PR
 

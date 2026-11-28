@@ -5,13 +5,15 @@ description: Review uncommitted, staged, unstaged, or latest-turn changes for co
 
 # Review changes
 
-Run a read-only review. Keep source files and the Git index intact.
+Run a read-only review. Keep source files and the Git index intact. Include suggested prose edits in the report.
 
 ## Scope and reviewer
 
 Usage: `/review-changes [uncommitted|staged|unstaged|turn]`
 
 Read the repository instructions and any available task brief. Use the supplied mode, defaulting to `uncommitted` when omitted. Accept `uncommited` as an alias. For an unknown mode, show the usage and stop. Apply any explicit file scope within the selected mode.
+
+Run the Git commands below from the repository root. Use `git rev-parse --show-toplevel` to find it when starting in a subdirectory.
 
 | Mode          | Changes to review                                                                                                                                                                                                                                                                                                           |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -32,7 +34,7 @@ Read the affected entry points, callers, and tests. Judge findings against the i
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Correctness and maintainability | Behavior matches the task, contracts still hold for callers, and the implementation follows project conventions. Flag specific duplication, tangled control flow, or unnecessary complexity with a concrete maintenance cost.                                                                                                   |
 | Bugs and verification           | Trace plausible regressions and relevant failure cases, including existing data, boundary values, and partial failures where they matter. Run the smallest useful existing test, type check, or build. Use a short local check for a specific suspected bug if it adds evidence. Keep temporary artifacts outside the checkout. |
-| Documentation                   | Apply the [unslop skill](../unslop/SKILL.md) to changed prose. Verify behavior and version claims against public source or tests. Check affected navigation, links, and redirects. For rendered changes, inspect the affected page and any changed examples or embeds in a browser when a preview is available.                 |
+| Documentation                   | Review changed prose against the [unslop criteria](../unslop/SKILL.md). Verify behavior and version claims against public source or tests. Check affected navigation, links, and redirects. For rendered changes, inspect the affected page and any changed examples or embeds in a browser when a preview is available.        |
 | Merge readiness                 | Check relevant CI, publishing, configuration, and compatibility requirements. See [CONTRIBUTING.md](../../../CONTRIBUTING.md) for local checks and publishing.                                                                                                                                                                  |
 
 For each finding, confirm a trigger and consequence or cite the relevant project rule. Distinguish failures observed in a check from issues inferred from code. Report checks that passed, failed, or could not run. Describe any gap that affects merge confidence.

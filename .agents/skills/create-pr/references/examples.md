@@ -6,6 +6,8 @@ These sample descriptions use public Tiptap Docs diffs. The verification bullets
 
 Based on [Tiptap Docs #1263](https://github.com/ueberdosis/tiptap-docs/pull/1263).
 
+This example shows an agent updating the description of a human-created PR.
+
 ### Why
 
 - The AI engineering guide uses outdated URLs for its two Mistral model recommendations.
@@ -19,7 +21,7 @@ Based on [Tiptap Docs #1263](https://github.com/ueberdosis/tiptap-docs/pull/1263
 - Checked the [two updated URLs in the guide](https://github.com/ueberdosis/tiptap-docs/blob/aad8dacdf0df6cb10bd7c92b8ff8325a1905ef1c/src/content/ai/ai-toolkit/client/advanced-guides/ai-engineering.mdx#L27-L39).
 - The destinations still need a live check.
 
-This PR was created by an AI Agent. AI drafted the description.
+AI helped update the PR description.
 
 ## Make page header tags explicit
 

@@ -19,6 +19,4 @@
 - [What did you check, and what did it show? Include a rendered preview, source reference, or exact check when it helps a reviewer reproduce the result.]
 - [What still needs verification, if it could affect the merge decision?]
 
-<!-- Say what AI helped with in the closing paragraph. -->
-
-This PR was created by an AI Agent.
+<!-- Close with a paragraph that says what AI helped with. Say an agent created the PR only if it opened the PR. -->
