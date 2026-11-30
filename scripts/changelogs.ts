@@ -4,8 +4,8 @@
  * `.changelogs/`. Deletes the folder first. Packages without a `CHANGELOG.md` are skipped; any
  * other failed request stops the script.
  *
- * Needs `GITHUB_TOKEN` with read access to `ueberdosis/tiptap-pro`.
- * `SKIP_CHANGELOGS=1` writes an empty index instead and fetches nothing.
+ * Needs `GITHUB_TOKEN` with read access to `ueberdosis/tiptap-pro`. Without it, prints a warning,
+ * writes an empty index and fetches nothing.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -123,18 +123,14 @@ function write(changelogs: Changelog[]) {
 }
 
 async function main() {
-  if (process.env.SKIP_CHANGELOGS === '1') {
-    write([]);
-    console.log('SKIP_CHANGELOGS=1: wrote an empty changelog index, fetched nothing.');
-    return;
-  }
-
   const token = process.env.GITHUB_TOKEN;
   if (!token) {
-    throw new Error(
-      'GITHUB_TOKEN is not set. It needs read access to ueberdosis/tiptap-pro. ' +
-        'Set SKIP_CHANGELOGS=1 to build without package changelogs.',
+    write([]);
+    console.warn(
+      'Warning: GITHUB_TOKEN is not set. Skipped the package changelogs and wrote an empty index. ' +
+        'The token needs read access to ueberdosis/tiptap-pro.',
     );
+    return;
   }
 
   const changelogs: Changelog[] = [];

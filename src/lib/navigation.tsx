@@ -125,9 +125,7 @@ const changelogIndexPath = join(process.cwd(), '.changelogs', 'index.json');
 /** Sidebar entries of the package changelogs, read from `.changelogs/index.json`. */
 function changelogEntries(): NavigationEntry[] {
   if (!existsSync(changelogIndexPath)) {
-    throw new Error(
-      'Missing .changelogs/index.json. Run `pnpm changelogs` (or `SKIP_CHANGELOGS=1 pnpm changelogs`).',
-    );
+    throw new Error('Missing .changelogs/index.json. Run `pnpm changelogs`.');
   }
   const index = JSON.parse(readFileSync(changelogIndexPath, 'utf8')) as {
     slug: string;
