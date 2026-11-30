@@ -98,7 +98,17 @@ const isImageTag = (tag: PageTag): tag is ImagePageTag => {
   return tag.type === 'image'
 }
 
-const PLAN_TYPES = ['restricted', 'addon', 'business', 'team', 'start', 'beginStart', 'mit', 'pro']
+const PLAN_TYPES = [
+  'restricted',
+  'addon',
+  'business',
+  'team',
+  'start',
+  'beginStart',
+  'paid',
+  'mit',
+  'pro',
+]
 const STATUS_TYPES = ['deprecated', 'alpha', 'beta', 'experiment', 'new']
 
 // Plan first, then status, then version, then npm badges, whatever the frontmatter order
@@ -117,6 +127,7 @@ const PLAN_TAG: Record<Plan, GeneralPageTag['type']> = {
   Business: 'business',
   Team: 'team',
   Start: 'start',
+  Paid: 'paid',
   'Open source': 'mit',
 }
 
@@ -146,17 +157,9 @@ export type PageHeaderTagsProps = {
 }
 
 export const PageHeaderTags = ({ tags, isTemplate = false }: PageHeaderTagsProps) => {
-  // A deprecated page shouldn't also invite you in as Beta or New
-  const endOfLife = tags.some((tag) => tag.type === 'deprecated')
-  // `pro` reads as Open source, which a page that names a paid plan isn't
-  const paidPlan = tags.some(
-    (tag) => PLAN_TYPES.includes(tag.type) && !['mit', 'pro'].includes(tag.type),
-  )
   const sorted = tags
     .map((tag, index) => ({ tag, index }))
-    .filter(({ tag }) => !endOfLife || !['alpha', 'beta', 'experiment', 'new'].includes(tag.type))
     .filter(({ tag }) => tag.type !== 'new' || isNew((tag as GeneralPageTag).since))
-    .filter(({ tag }) => !(paidPlan && tag.type === 'pro'))
     .sort((a, b) => tagRank(a.tag) - tagRank(b.tag) || a.index - b.index)
   if (!sorted.length) return null
   return (
@@ -207,6 +210,12 @@ export const PageHeaderTag = ({
   const license = isTemplate ? TEMPLATE_LICENSE : ''
 
   switch (tag.type) {
+    case 'paid':
+      return (
+        <PlanTag tooltip={tag.tooltip || PLAN_LABELS.Paid.tooltip}>
+          {PLAN_LABELS.Paid.label}
+        </PlanTag>
+      )
     case 'start':
     case 'beginStart':
       return (
