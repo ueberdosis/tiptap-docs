@@ -16,7 +16,6 @@ To contribute, please follow these steps:
    - Run the docs locally with the `pnpm dev` command. Preview the changes in your browser.
    - Run the linter with `pnpm lint` command.
    - Run the type check with `pnpm types:check` command.
-   - To show the package changelog pages in `pnpm dev`, run `pnpm changelogs` once before. It needs `GITHUB_TOKEN`.
 5. **Commit Your Changes**: Commit your changes with a clear and descriptive commit message. We recommend using the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format.
 6. **Push to Your Fork**: Push your changes to your fork on GitHub.
 7. **Create a Pull Request**: Open a pull request to the `main` branch of the original repository. In the pull request, include:
