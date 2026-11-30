@@ -184,12 +184,13 @@ It stops with an error that names the page if:
 1. Reads the old redirect lists. It parses the files and does not run them.
    - latest: the `redirects` array in `src/server/redirects.mjs` of `tiptap-docs-main`
    - v2: the array that `redirects()` returns in `next.config.mjs` of `tiptap-docs-v2`
-2. Writes `src/lib/redirects.json` as `{ "latest": [...], "v2": [...] }`. Each entry is `{ source, destination, permanent }`, unchanged and in source order.
-3. Prints a note, and does not stop, for each redirect of the app (see below) where:
+2. Writes `src/lib/redirects.json` as `{ "latest": [...], "v2": [...] }`. Each entry is `{ source, destination, permanent }`, in source order. Entries stay unchanged, except a destination that is a file the import serves (step 10 and step 11). It gets `/docs` in front, for example `/docs/assets/images/tiptap-logo.png`. The app then sends it to `https://tiptap.dev/docs/…`, with no `.md` variant.
+3. Adds a v2 entry for every file in `public/` of `tiptap-docs-v2` except `robots.txt`, after the source entries: the old path (for example `/favicon.png`) goes to latest's served file with `/docs` in front, permanent. v2 files are not copied again.
+4. Prints a note, and does not stop, for each redirect of the app (see below) where:
    - the destination is a docs path but not a page,
    - the source matches a page. The redirect hides that page, as it did in the old app.
 
-It stops with an error if a list is missing, or an entry has another field (for example `has`) or a value that is not a plain string or boolean.
+It stops with an error if a list is missing, or an entry has another field (for example `has`) or a value that is not a plain string or boolean. It also stops with an error that names the file when a v2 public file is not served by the import or differs from latest's file.
 
 `links.ts` uses this file. It is also the input for the redirects for old URLs (see below).
 
@@ -373,7 +374,12 @@ It stops with an error on:
 
 ### Step 10: Copy the favicon
 
-`favicon.ts` copies `public/favicon.png` of `tiptap-docs-main` to `src/app/icon.png`, unchanged. Next.js serves it as the site icon. It stops with an error when the file is missing or is not a PNG.
+`favicon.ts` copies `public/favicon.png` of `tiptap-docs-main`, unchanged, to:
+
+- `src/app/docs/icon.png`. Next.js serves it as the site icon.
+- `public/docs/favicon.png`. The app serves it at the old URL `/docs/favicon.png`.
+
+It stops with an error when the file is missing or is not a PNG.
 
 ### Step 11: Copy the old public files
 

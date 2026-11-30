@@ -1,23 +1,36 @@
 /**
- * Reads the redirect lists of both source versions and writes them unchanged, in source order, to
+ * Reads the redirect lists of both source versions and writes them in source order to
  * `src/lib/redirects.json` as `{ latest: [...], v2: [...] }`.
  * - latest: the `redirects` array in `src/server/redirects.mjs` of `tiptap-docs-main`
  * - v2: the array that `redirects()` returns in `next.config.mjs` of `tiptap-docs-v2`
  * Parses the files without running them. Stops with an error on an entry with a field other than
  * `source`, `destination` and `permanent`, or a value that is not a literal.
  *
+ * Entries stay unchanged, except a destination that is a file the import serves (`favicon.ts`,
+ * `public-assets.ts`). It gets `/docs` in front, for example `/docs/assets/images/tiptap-logo.png`.
+ *
+ * Adds a permanent v2 entry for every file in `public/` of `tiptap-docs-v2` except `robots.txt`:
+ * from the old path to the served file of latest, with `/docs` in front. Stops with an error that
+ * names the file when the import does not serve it or its bytes differ from latest's file.
+ *
  * Then checks the app redirects of `src/lib/app-redirects.mjs` against the copied pages in
  * `content/docs/` and `content/v2/`, and prints a note for each docs destination that is not a page
  * and each source that matches a page. Notes never stop the script.
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { loadBindings, parse as parseJs } from 'next/dist/build/swc/index.js';
 import { versionRedirects } from '../src/lib/app-redirects.mjs';
+import { faviconPath } from './favicon.ts';
+import { publicAssetPaths } from './public-assets.ts';
 
 const appDir = dirname(import.meta.dirname);
 const sourcesDir = join(import.meta.dirname, '.sources');
 const outputFile = join(appDir, 'src/lib/redirects.json');
+const latestPublicDir = join(sourcesDir, 'tiptap-docs-main/public');
+const v2PublicDir = join(sourcesDir, 'tiptap-docs-v2/public');
+/** Files in v2's `public/` that get no redirect. */
+const v2PublicSkipped = new Set(['/robots.txt']);
 
 type EsNode = { type: string; [key: string]: unknown };
 export type Redirect = { source: string; destination: string; permanent: boolean };
@@ -104,8 +117,38 @@ const v2Method = find(
 const v2Return = find(v2Method, (node) => node.type === 'ReturnStatement');
 const v2 = readList(v2Label, v2Return?.argument as EsNode | undefined);
 
-writeFileSync(outputFile, `${JSON.stringify({ latest, v2 }, null, 2)}\n`);
-console.log(`Wrote redirects: latest ${latest.length}, v2 ${v2.length}`);
+/** URL paths of the old public files the import serves under `/docs`, without `/docs`. */
+const servedFiles = new Set([faviconPath, ...publicAssetPaths()]);
+
+/** Puts `/docs` in front of a destination that is a served file. Other destinations stay. */
+const withServedFile = (redirect: Redirect): Redirect =>
+  servedFiles.has(redirect.destination.replace(/[?#].*$/, ''))
+    ? { ...redirect, destination: `/docs${redirect.destination}` }
+    : redirect;
+
+const walkFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? walkFiles(join(dir, entry.name)) : [join(dir, entry.name)],
+  );
+
+const v2Files: Redirect[] = walkFiles(v2PublicDir)
+  .map((file) => `/${relative(v2PublicDir, file).split('\\').join('/')}`)
+  .filter((path) => !v2PublicSkipped.has(path))
+  .sort()
+  .map((path) => {
+    if (!servedFiles.has(path)) {
+      throw new Error(`v2 public${path}: the import does not serve this file`);
+    }
+    if (!readFileSync(join(v2PublicDir, path)).equals(readFileSync(join(latestPublicDir, path)))) {
+      throw new Error(`v2 public${path}: differs from latest public${path}`);
+    }
+    return { source: path, destination: `/docs${path}`, permanent: true };
+  });
+
+const lists = { latest: latest.map(withServedFile), v2: [...v2.map(withServedFile), ...v2Files] };
+
+writeFileSync(outputFile, `${JSON.stringify(lists, null, 2)}\n`);
+console.log(`Wrote redirects: latest ${lists.latest.length}, v2 ${lists.v2.length}`);
 
 /** Returns the URL paths of the pages in a content folder. Files and folders starting with `_` are no pages. */
 const pagePaths = (dir: string, route: string) =>
