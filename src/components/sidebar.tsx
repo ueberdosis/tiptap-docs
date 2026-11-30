@@ -5,8 +5,11 @@ import { Menu } from '@base-ui/react/menu';
  * fumadocs-ui 16.17.8), for `slots.sidebar` of the Spacious `DocsLayout`. Compare it with that file
  * on every Fumadocs update.
  *
- * Only change: `Folder`. A folder without an index page but with a `target` (`TargetFolder`) shows
- * a link to `target` that also folds the folder open. The link is never marked active.
+ * Changes:
+ * - `Folder`: a folder without an index page but with a `target` (`TargetFolder`) shows a link to
+ *   `target` that also folds the folder open. The link is never marked active.
+ * - `TabsMenu`: the tabs are also plain links in the server HTML, hidden from view, screen readers
+ *   and the Tab key.
  */
 import { ScrollArea } from '@base-ui/react/scroll-area';
 import { useTranslations } from '@fuma-translate/react';
@@ -198,6 +201,18 @@ function TabsMenu() {
   if (options.length === 0) return;
   return (
     <Menu.Root>
+      <ul className="sr-only">
+        {options.map((tab, i) =>
+          tab.unlisted && tab !== selected ? null : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: same as the menu items below
+            <li key={i}>
+              <Link href={tab.url} aria-hidden tabIndex={-1}>
+                {tab.title}
+              </Link>
+            </li>
+          ),
+        )}
+      </ul>
       <Menu.Trigger className="flex w-full h-10 items-center gap-3 rounded-xl border bg-fd-secondary/50 ps-[calc(--spacing(2.5)-1px)] pe-2.5 text-start font-medium outline-none transition-colors hover:bg-fd-accent focus-visible:ring-2 focus-visible:ring-fd-ring data-popup-open:bg-fd-accent [&_svg]:size-4 [&_svg]:shrink-0">
         {selected && <TabIcon tab={selected} />}
         <span className={cn('flex-1 truncate', !selected && 'text-fd-muted-foreground')}>

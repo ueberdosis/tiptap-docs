@@ -9,6 +9,7 @@ import {
 import { createRelativeLink } from 'fumadocs-ui/mdx';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { DocsFooter } from '@/components/docs-footer';
 import { EnterpriseCardBox, type EnterpriseVariant } from '@/components/enterprise-card';
 import { JsonLd } from '@/components/json-ld';
 import { getMDXComponents } from '@/components/mdx';
@@ -56,6 +57,7 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
     <DocsPage
       toc={page.data.toc}
       full={page.data.full}
+      slots={{ footer: DocsFooter }}
       // Keeps paragraphs, lists, headings and quotes 760px wide on a full page, so lines stay easy
       // to read. Cards, tables, code and demos use the full width.
       className={

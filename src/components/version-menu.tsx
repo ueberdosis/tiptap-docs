@@ -5,11 +5,15 @@ import { ArrowUpRightIcon, CheckIcon, ChevronDownIcon } from 'lucide-react';
 import { SidebarLabel } from '@/components/page-tags';
 import type { VersionLink } from '@/lib/versions';
 
-/** A small dropdown with the docs versions. The trigger shows the active version. */
+/**
+ * A small dropdown with the docs versions. The trigger shows the active version. The versions are
+ * also plain links in the server HTML, hidden from view, screen readers and the Tab key.
+ */
 export function VersionMenu({ links }: { links: VersionLink[] }) {
   const current = links.find((link) => link.active);
   return (
     <Menu.Root>
+      <HiddenLinks links={links} />
       <Menu.Trigger
         aria-label={`Version ${current?.label}`}
         className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-sm font-medium text-fd-muted-foreground outline-none transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:ring-2 focus-visible:ring-fd-ring data-popup-open:bg-fd-accent"
@@ -38,5 +42,19 @@ export function VersionMenu({ links }: { links: VersionLink[] }) {
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
+  );
+}
+
+function HiddenLinks({ links }: { links: VersionLink[] }) {
+  return (
+    <ul className="sr-only">
+      {links.map((link) => (
+        <li key={link.label}>
+          <Link href={link.url} external={link.external} aria-hidden tabIndex={-1}>
+            {link.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
