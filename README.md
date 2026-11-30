@@ -19,14 +19,6 @@ We greatly appreciate and encourage contributions from the community. If you're 
 
 Thank you for being a part of the Tiptap community!
 
-## Package changelogs
-
-`pnpm changelogs` fetches `packages/*/CHANGELOG.md` from `ueberdosis/tiptap` and `ueberdosis/tiptap-pro` (branch `main`) and writes one page per package to `.changelogs/`. The pages appear at `/docs/resources/changelog/<package>`.
-
-- `pnpm build` runs it first. `pnpm dev` does not, so run `pnpm changelogs` once before `pnpm dev`.
-- It reads `GITHUB_TOKEN` from the environment or from `.env.local`. The token needs read access to `ueberdosis/tiptap-pro`. Without it, the step prints a warning and fetches nothing. The site then has no package changelog pages.
-- `.changelogs/` is generated and gitignored. Do not edit it.
-
 ## License
 
 This project is licensed under the [Tiptap Documentation Software License](LICENSE) license. This applies to all files except those in the `content/` directory, which contains the documentation content. The documentation content is licensed under the [MIT](LICENSE-DOCS) license.
