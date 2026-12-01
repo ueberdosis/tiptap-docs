@@ -54,7 +54,7 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
   const MDX = page.data.body;
   const enterpriseCards =
     (page.data._exports.enterpriseCards as EnterpriseCardData[] | undefined) ?? [];
-  // Markdown of the page's `<Intro>` block, taken out of the body by `remarkIntro`
+  // Markdown of the page's `<Intro>` block, exported by `remarkIntro`. The body renders nothing for it.
   const intro = page.data._exports.intro as string | undefined;
   const markdownUrl = getPageMarkdownUrl(page).url;
   const version = source === latestSource ? 'latest' : 'v2';

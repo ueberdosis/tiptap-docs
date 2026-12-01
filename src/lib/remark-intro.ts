@@ -2,6 +2,7 @@ type Node = {
   type: string;
   name?: string | null;
   value?: string;
+  attributes?: unknown[];
   children?: Node[];
   position?: { start: { offset?: number }; end: { offset?: number } };
 };
@@ -49,6 +50,7 @@ export function remarkIntro() {
     };
     visit(tree);
     if (!first || !isIntro(first)) return;
+    if (first.attributes?.length) fail('takes no props');
 
     // `<Intro>` on its own lines holds a paragraph. `<Intro>…</Intro>` on one line holds its text.
     const [paragraph, ...rest] = first.children ?? [];
