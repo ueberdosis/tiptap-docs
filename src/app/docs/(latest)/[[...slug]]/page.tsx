@@ -7,6 +7,8 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   return <DocsPageContent source={source} contentDir="content/docs" slug={slug} />;
 }
 
+export const dynamicParams = false;
+
 export async function generateStaticParams() {
   return source.generateParams();
 }
