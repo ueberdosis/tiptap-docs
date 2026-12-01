@@ -4,18 +4,21 @@ import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
 import { metaSchema } from 'fumadocs-core/source/schema';
 import { applyMdxPreset } from 'fumadocs-mdx/config';
 import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
-import { docsPageData } from './page-schema';
+import { docsPageSchema } from './page-schema';
 import { type RemarkCatalogsOptions, remarkCatalogs } from './remark-catalogs';
 import { remarkEnterpriseCards } from './remark-enterprise-cards';
+import { remarkIntro } from './remark-intro';
 import { filterMarkdownElement, remarkMarkdownExpressions } from './remark-markdown-output';
 import { docsRoute, docsV2Route } from './shared';
 
 const mdxOptions = (catalogs: RemarkCatalogsOptions) =>
   applyMdxPreset({
     // `remarkCatalogs` runs first, so its headings get IDs and its output is in the processed text.
+    // `remarkIntro` runs after Fumadocs' `remarkStructure`, so search still finds the intro text.
     remarkPlugins: (plugins) => [
       [remarkCatalogs, catalogs],
       ...plugins,
+      remarkIntro,
       remarkEnterpriseCards,
       remarkMarkdownExpressions,
     ],
@@ -41,7 +44,7 @@ const docs = defineDocs({
   dir: 'content/docs',
   docs: {
     files: ['**/*.mdx', '!**/_shared/**'],
-    schema: docsPageData,
+    schema: docsPageSchema,
     mdxOptions: mdxOptions({ dir: 'content/docs', baseUrl: docsRoute }),
     postprocess: {
       includeProcessedMarkdown: {
@@ -49,7 +52,7 @@ const docs = defineDocs({
         headingIds: false,
         filterElement: filterMarkdownElement,
       },
-      valueToExport: ['enterpriseCards'],
+      valueToExport: ['enterpriseCards', 'intro'],
     },
   },
   meta: {
@@ -62,7 +65,7 @@ const changelogs = defineCollections({
   type: 'doc',
   dir: '.changelogs',
   files: ['*.md'],
-  schema: docsPageData,
+  schema: docsPageSchema,
   mdxOptions: mdxOptions({ dir: 'content/docs', baseUrl: docsRoute }),
   postprocess: {
     includeProcessedMarkdown: {
@@ -70,7 +73,7 @@ const changelogs = defineCollections({
       headingIds: false,
       filterElement: filterMarkdownElement,
     },
-    valueToExport: ['enterpriseCards'],
+    valueToExport: ['enterpriseCards', 'intro'],
   },
 });
 
@@ -86,7 +89,7 @@ const v2Docs = defineDocs({
   dir: 'content/v2',
   docs: {
     files: ['**/*.mdx', '!**/_shared/**'],
-    schema: docsPageData,
+    schema: docsPageSchema,
     mdxOptions: mdxOptions({ dir: 'content/v2', baseUrl: docsV2Route }),
     postprocess: {
       includeProcessedMarkdown: {
@@ -94,7 +97,7 @@ const v2Docs = defineDocs({
         headingIds: false,
         filterElement: filterMarkdownElement,
       },
-      valueToExport: ['enterpriseCards'],
+      valueToExport: ['enterpriseCards', 'intro'],
     },
   },
   meta: {

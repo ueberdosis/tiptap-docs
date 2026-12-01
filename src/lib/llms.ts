@@ -103,7 +103,10 @@ export async function getPageMarkdown(page: Page, version: MarkdownVersion, entr
     const text = await page.data.getText('processed', {
       components: getMarkdownComponents(version.name),
     });
-    body = absoluteMarkdownLinks(text.trim());
+    // `remarkIntro` takes the `<Intro>` block out of the processed text. It is content, so it
+    // comes back as the first paragraph.
+    const intro = page.data._exports.intro as string | undefined;
+    body = absoluteMarkdownLinks([intro, text.trim()].filter(Boolean).join('\n\n'));
   } catch (error) {
     throw new Error(`${version.contentDir}/${page.path}: ${(error as Error).message}`, {
       cause: error,
@@ -112,10 +115,6 @@ export async function getPageMarkdown(page: Page, version: MarkdownVersion, entr
 
   const title = pageTitle(page);
   const description = pageDescription(page);
-  // The line under the title keeps the description's links and code, as the HTML page does.
-  const descriptionLine = page.data.descriptionMarkdown
-    ? absoluteMarkdownLinks(page.data.descriptionMarkdown)
-    : description;
   const tags = pageTagTexts(page, version.name);
   const isLatest = version.name === 'latest';
   const notice = isLatest ? undefined : v2NoticeQuote(page);
@@ -130,7 +129,7 @@ export async function getPageMarkdown(page: Page, version: MarkdownVersion, entr
     title && `# ${title}`,
     entry && `Source: ${getPageUrl(page)}`,
     entry && notice,
-    descriptionLine,
+    description,
     tags.length > 0 && `Tags: ${tags.join(', ')}`,
     body,
   ].filter(Boolean);

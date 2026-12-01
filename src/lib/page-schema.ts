@@ -1,6 +1,5 @@
 import { pageSchema } from 'fumadocs-core/source/schema';
 import { z } from 'zod';
-import { descriptionIssue, descriptionText } from './page-description.ts';
 
 /** Tag types a page may list in its `tags` frontmatter. */
 export const pageTagTypes = [
@@ -28,21 +27,9 @@ export const pageTagTypes = [
   'security',
 ] as const;
 
-/**
- * Frontmatter of a docs page, for latest and v2. `title` is optional. `description` may hold
- * inline Markdown: links, inline code and bold.
- */
+/** Frontmatter of a docs page, for latest and v2. `title` is optional. */
 export const docsPageSchema = pageSchema.extend({
   title: z.string().optional(),
-  // Trimmed before the check, so the check sees the same Markdown the page renders
-  description: z
-    .string()
-    .trim()
-    .optional()
-    .superRefine((value, context) => {
-      const issue = value === undefined ? undefined : descriptionIssue(value);
-      if (issue) context.addIssue({ code: 'custom', message: issue });
-    }),
   category: z.string().optional(),
   meta: z
     .looseObject({
@@ -89,21 +76,6 @@ export const docsPageSchema = pageSchema.extend({
       severity: z.string(),
     })
     .optional(),
-});
-
-/**
- * `docsPageSchema` as Fumadocs reads it. `description` becomes plain text, so search, meta tags,
- * `llms.txt` and the MCP server never see Markdown. `descriptionMarkdown` keeps the Markdown for
- * the line under the page title.
- */
-export const docsPageData = docsPageSchema.transform(({ description, ...data }) => {
-  // An empty description counts as missing, as in `pageMetaDescription`.
-  const markdown = description || undefined;
-  return {
-    ...data,
-    description: markdown && descriptionText(markdown),
-    descriptionMarkdown: markdown,
-  };
 });
 
 /** One entry of the `tags` frontmatter. */

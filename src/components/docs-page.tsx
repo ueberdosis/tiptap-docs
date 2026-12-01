@@ -52,6 +52,8 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
   const MDX = page.data.body;
   const enterpriseCards =
     (page.data._exports.enterpriseCards as EnterpriseCardData[] | undefined) ?? [];
+  // Markdown of the page's `<Intro>` block, taken out of the body by `remarkIntro`
+  const intro = page.data._exports.intro as string | undefined;
   const markdownUrl = getPageMarkdownUrl(page).url;
   const version = source === latestSource ? 'latest' : 'v2';
   const structuredPage = { ...page.data, url: page.url };
@@ -87,17 +89,19 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
       <JsonLd data={getTechArticleJsonLd(structuredPage, version)} />
       <JsonLd data={getBreadcrumbJsonLd(structuredPage, version)} />
       <DocsTitle>{page.data.title}</DocsTitle>
-      {page.data.descriptionMarkdown && (
-        // The description's paragraph becomes Fumadocs' description. `prose` styles its links and
-        // code like the page body.
+      {intro ? (
+        // The intro's paragraph takes the place of Fumadocs' description. `prose` styles its links
+        // and code like the page body.
         <MarkdownServer
           components={{
             p: (props) => <DocsDescription {...props} className="prose mb-0" />,
             a: createRelativeLink(source, page),
           }}
         >
-          {page.data.descriptionMarkdown}
+          {intro}
         </MarkdownServer>
+      ) : (
+        <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
       )}
       {/* Labels and page actions in one row, so the page starts sooner */}
       <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b pb-6">
