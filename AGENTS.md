@@ -4,10 +4,10 @@ The Tiptap documentation, built with Fumadocs. Served at tiptap.dev/docs.
 
 ## Content
 
-| Version | Folder | URL |
-| --- | --- | --- |
-| Latest | `content/docs` | `/docs` |
-| v2 | `content/v2` | `/docs/v2` |
+| Version | Folder         | URL        |
+| ------- | -------------- | ---------- |
+| Latest  | `content/docs` | `/docs`    |
+| v2      | `content/v2`   | `/docs/v2` |
 
 ## Fumadocs first
 
