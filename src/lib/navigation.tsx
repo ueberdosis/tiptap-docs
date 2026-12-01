@@ -122,11 +122,9 @@ const navigations: Record<'latest' | 'v2', Navigation> = { latest, v2 } as Recor
 const changelogUrl = '/docs/resources/changelog';
 const changelogIndexPath = join(process.cwd(), '.changelogs', 'index.json');
 
-/** Sidebar entries of the package changelogs, read from `.changelogs/index.json`. */
+/** Sidebar entries of the package changelogs, read from `.changelogs/index.json`. Empty if the file is missing. */
 function changelogEntries(): NavigationEntry[] {
-  if (!existsSync(changelogIndexPath)) {
-    throw new Error('Missing .changelogs/index.json. Run `pnpm changelogs`.');
-  }
+  if (!existsSync(changelogIndexPath)) return [];
   const index = JSON.parse(readFileSync(changelogIndexPath, 'utf8')) as {
     slug: string;
     packageName: string;
