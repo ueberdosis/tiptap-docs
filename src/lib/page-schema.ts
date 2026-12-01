@@ -94,11 +94,15 @@ export const docsPageSchema = pageSchema.extend({
  * `llms.txt` and the MCP server never see Markdown. `descriptionMarkdown` keeps the Markdown for
  * the line under the page title.
  */
-export const docsPageData = docsPageSchema.transform(({ description, ...data }) => ({
-  ...data,
-  description: description === undefined ? undefined : descriptionText(description),
-  descriptionMarkdown: description,
-}));
+export const docsPageData = docsPageSchema.transform(({ description, ...data }) => {
+  // An empty description counts as missing, as in `pageMetaDescription`.
+  const markdown = description?.trim() || undefined;
+  return {
+    ...data,
+    description: markdown && descriptionText(markdown),
+    descriptionMarkdown: markdown,
+  };
+});
 
 /** One entry of the `tags` frontmatter. */
 export type PageTag = NonNullable<z.infer<typeof docsPageSchema>['tags']>[number];
