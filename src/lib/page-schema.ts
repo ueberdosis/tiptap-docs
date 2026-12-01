@@ -1,5 +1,6 @@
 import { pageSchema } from 'fumadocs-core/source/schema';
 import { z } from 'zod';
+import { descriptionIssue, descriptionText } from './page-description.ts';
 
 /** Tag types a page may list in its `tags` frontmatter. */
 export const pageTagTypes = [
@@ -27,9 +28,19 @@ export const pageTagTypes = [
   'security',
 ] as const;
 
-/** Frontmatter of a docs page, for latest and v2. `title` is optional. */
+/**
+ * Frontmatter of a docs page, for latest and v2. `title` is optional. `description` may hold
+ * inline Markdown: links, inline code and bold.
+ */
 export const docsPageSchema = pageSchema.extend({
   title: z.string().optional(),
+  description: z
+    .string()
+    .optional()
+    .superRefine((value, context) => {
+      const issue = value === undefined ? undefined : descriptionIssue(value);
+      if (issue) context.addIssue({ code: 'custom', message: issue });
+    }),
   category: z.string().optional(),
   meta: z
     .looseObject({
@@ -77,6 +88,17 @@ export const docsPageSchema = pageSchema.extend({
     })
     .optional(),
 });
+
+/**
+ * `docsPageSchema` as Fumadocs reads it. `description` becomes plain text, so search, meta tags,
+ * `llms.txt` and the MCP server never see Markdown. `descriptionMarkdown` keeps the Markdown for
+ * the line under the page title.
+ */
+export const docsPageData = docsPageSchema.transform(({ description, ...data }) => ({
+  ...data,
+  description: description === undefined ? undefined : descriptionText(description),
+  descriptionMarkdown: description,
+}));
 
 /** One entry of the `tags` frontmatter. */
 export type PageTag = NonNullable<z.infer<typeof docsPageSchema>['tags']>[number];

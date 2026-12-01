@@ -4,7 +4,7 @@ import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
 import { metaSchema } from 'fumadocs-core/source/schema';
 import { applyMdxPreset } from 'fumadocs-mdx/config';
 import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
-import { docsPageSchema } from './page-schema';
+import { docsPageData } from './page-schema';
 import { type RemarkCatalogsOptions, remarkCatalogs } from './remark-catalogs';
 import { remarkEnterpriseCards } from './remark-enterprise-cards';
 import { filterMarkdownElement, remarkMarkdownExpressions } from './remark-markdown-output';
@@ -41,7 +41,7 @@ const docs = defineDocs({
   dir: 'content/docs',
   docs: {
     files: ['**/*.mdx', '!**/_shared/**'],
-    schema: docsPageSchema,
+    schema: docsPageData,
     mdxOptions: mdxOptions({ dir: 'content/docs', baseUrl: docsRoute }),
     postprocess: {
       includeProcessedMarkdown: {
@@ -62,7 +62,7 @@ const changelogs = defineCollections({
   type: 'doc',
   dir: '.changelogs',
   files: ['*.md'],
-  schema: docsPageSchema,
+  schema: docsPageData,
   mdxOptions: mdxOptions({ dir: 'content/docs', baseUrl: docsRoute }),
   postprocess: {
     includeProcessedMarkdown: {
@@ -86,7 +86,7 @@ const v2Docs = defineDocs({
   dir: 'content/v2',
   docs: {
     files: ['**/*.mdx', '!**/_shared/**'],
-    schema: docsPageSchema,
+    schema: docsPageData,
     mdxOptions: mdxOptions({ dir: 'content/v2', baseUrl: docsV2Route }),
     postprocess: {
       includeProcessedMarkdown: {

@@ -112,6 +112,10 @@ export async function getPageMarkdown(page: Page, version: MarkdownVersion, entr
 
   const title = pageTitle(page);
   const description = pageDescription(page);
+  // The line under the title keeps the description's links and code, as the HTML page does.
+  const descriptionLine = page.data.descriptionMarkdown
+    ? absoluteMarkdownLinks(page.data.descriptionMarkdown)
+    : description;
   const tags = pageTagTexts(page, version.name);
   const isLatest = version.name === 'latest';
   const notice = isLatest ? undefined : v2NoticeQuote(page);
@@ -126,7 +130,7 @@ export async function getPageMarkdown(page: Page, version: MarkdownVersion, entr
     title && `# ${title}`,
     entry && `Source: ${getPageUrl(page)}`,
     entry && notice,
-    description,
+    descriptionLine,
     tags.length > 0 && `Tags: ${tags.join(', ')}`,
     body,
   ].filter(Boolean);

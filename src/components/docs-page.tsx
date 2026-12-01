@@ -1,3 +1,4 @@
+import { createMarkdownRenderer } from 'fumadocs-core/content/md';
 import {
   DocsBody,
   DocsDescription,
@@ -29,6 +30,8 @@ import {
 import { type DocsSource, source as latestSource } from '@/lib/source';
 import { getBreadcrumbJsonLd, getTechArticleJsonLd } from '@/lib/structured-data';
 import { versionTitle } from '@/lib/versions';
+
+const { MarkdownServer } = createMarkdownRenderer();
 
 // Fumadocs' page action buttons at the labels' height, so labels and actions read as one row.
 // 14px text: button labels below 14px are hard to read.
@@ -84,7 +87,18 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
       <JsonLd data={getTechArticleJsonLd(structuredPage, version)} />
       <JsonLd data={getBreadcrumbJsonLd(structuredPage, version)} />
       <DocsTitle>{page.data.title}</DocsTitle>
-      <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
+      {page.data.descriptionMarkdown && (
+        // The description's paragraph becomes Fumadocs' description. `prose` styles its links and
+        // code like the page body.
+        <MarkdownServer
+          components={{
+            p: (props) => <DocsDescription {...props} className="prose mb-0" />,
+            a: createRelativeLink(source, page),
+          }}
+        >
+          {page.data.descriptionMarkdown}
+        </MarkdownServer>
+      )}
       {/* Labels and page actions in one row, so the page starts sooner */}
       <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b pb-6">
         <PageTags
