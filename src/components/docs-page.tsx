@@ -1,4 +1,5 @@
 import { createMarkdownRenderer } from 'fumadocs-core/content/md';
+import { remarkGfm } from 'fumadocs-core/mdx-plugins';
 import {
   DocsBody,
   DocsDescription,
@@ -31,7 +32,8 @@ import { type DocsSource, source as latestSource } from '@/lib/source';
 import { getBreadcrumbJsonLd, getTechArticleJsonLd } from '@/lib/structured-data';
 import { versionTitle } from '@/lib/versions';
 
-const { MarkdownServer } = createMarkdownRenderer();
+// GFM as in the page body, so a bare URL in the intro becomes a link there too
+const { MarkdownServer } = createMarkdownRenderer({ remarkPlugins: [remarkGfm] });
 
 // Fumadocs' page action buttons at the labels' height, so labels and actions read as one row.
 // 14px text: button labels below 14px are hard to read.

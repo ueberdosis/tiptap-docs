@@ -9,9 +9,6 @@ type Node = {
 /** Inline node types an intro may use: text, links, inline code and bold. */
 const inlineTypes = new Set(['text', 'link', 'inlineCode', 'strong']);
 
-/** Node types that may stand before the intro: imports, exports and frontmatter. */
-const preambleTypes = new Set(['mdxjsEsm', 'yaml', 'toml']);
-
 const isIntro = (node: Node) =>
   (node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement') && node.name === 'Intro';
 
@@ -30,9 +27,10 @@ function firstBlockedType(node: Node): string | undefined {
 }
 
 /**
- * Remark plugin. Takes an `<Intro>` block at the start of the page body out of the body and writes
- * its Markdown to `file.data.intro`, so the page header can show it under the title. Throws an
- * error that names the page if `<Intro>` is not the first block, or holds anything but one
+ * Remark plugin. Writes the Markdown of an `<Intro>` block at the start of the page body to
+ * `file.data.intro`, so the page header can show it under the title. The block stays in the
+ * tree: the body renders nothing for it, and the Markdown output keeps it as a paragraph. Throws
+ * an error that names the page if `<Intro>` is not the first block, or holds anything but one
  * paragraph of text, links, inline code and bold.
  */
 export function remarkIntro() {
@@ -40,9 +38,8 @@ export function remarkIntro() {
     const fail = (message: string): never => {
       throw new Error(`${file.path}: <Intro> ${message}`);
     };
-    const children = tree.children ?? [];
-    const index = children.findIndex((node) => !preambleTypes.has(node.type));
-    const first = children[index];
+    // Imports and exports may stand before the intro. Fumadocs strips the frontmatter.
+    const first = tree.children?.find((node) => node.type !== 'mdxjsEsm');
 
     const visit = (node: Node) => {
       for (const child of node.children ?? []) {
@@ -70,6 +67,5 @@ export function remarkIntro() {
     const end = nodes.at(-1)?.position?.end.offset;
     if (start === undefined || end === undefined) return fail('has no source position');
     file.data.intro = String(file.value).slice(start, end).trim();
-    children.splice(index, 1);
   };
 }

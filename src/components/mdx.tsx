@@ -10,6 +10,9 @@ import { FeatureCard } from '@/components/feature-card';
 import { HeaderDemo } from '@/components/header-demo';
 import { IncidentCard } from '@/components/incident-card';
 
+/** The page header shows the intro under the title (`remarkIntro`), so the body skips it. */
+const Intro = () => null;
+
 export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
@@ -23,6 +26,7 @@ export function getMDXComponents(components?: MDXComponents) {
     FeatureCard,
     HeaderDemo,
     IncidentCard,
+    Intro,
     ...components,
   } satisfies MDXComponents;
 }

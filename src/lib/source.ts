@@ -14,7 +14,6 @@ import { docsRoute, docsV2Route } from './shared';
 const mdxOptions = (catalogs: RemarkCatalogsOptions) =>
   applyMdxPreset({
     // `remarkCatalogs` runs first, so its headings get IDs and its output is in the processed text.
-    // `remarkIntro` runs after Fumadocs' `remarkStructure`, so search still finds the intro text.
     remarkPlugins: (plugins) => [
       [remarkCatalogs, catalogs],
       ...plugins,

@@ -103,10 +103,7 @@ export async function getPageMarkdown(page: Page, version: MarkdownVersion, entr
     const text = await page.data.getText('processed', {
       components: getMarkdownComponents(version.name),
     });
-    // `remarkIntro` takes the `<Intro>` block out of the processed text. It is content, so it
-    // comes back as the first paragraph.
-    const intro = page.data._exports.intro as string | undefined;
-    body = absoluteMarkdownLinks([intro, text.trim()].filter(Boolean).join('\n\n'));
+    body = absoluteMarkdownLinks(text.trim());
   } catch (error) {
     throw new Error(`${version.contentDir}/${page.path}: ${(error as Error).message}`, {
       cause: error,
