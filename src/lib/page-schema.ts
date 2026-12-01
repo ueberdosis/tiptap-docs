@@ -34,8 +34,10 @@ export const pageTagTypes = [
  */
 export const docsPageSchema = pageSchema.extend({
   title: z.string().optional(),
+  // Trimmed before the check, so the check sees the same Markdown the page renders
   description: z
     .string()
+    .trim()
     .optional()
     .superRefine((value, context) => {
       const issue = value === undefined ? undefined : descriptionIssue(value);
@@ -96,7 +98,7 @@ export const docsPageSchema = pageSchema.extend({
  */
 export const docsPageData = docsPageSchema.transform(({ description, ...data }) => {
   // An empty description counts as missing, as in `pageMetaDescription`.
-  const markdown = description?.trim() || undefined;
+  const markdown = description || undefined;
   return {
     ...data,
     description: markdown && descriptionText(markdown),

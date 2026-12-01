@@ -14,7 +14,7 @@ type Node = { type: string; children?: Node[] };
 function firstBlockedType(node: Node): string | undefined {
   for (const child of node.children ?? []) {
     if (!inlineTypes.has(child.type)) return child.type;
-    if (child.type === 'link' && !markdownText(child)) return 'link without text';
+    if (child.type === 'link' && !markdownText(child).trim()) return 'link without text';
     const blocked = firstBlockedType(child);
     if (blocked) return blocked;
   }

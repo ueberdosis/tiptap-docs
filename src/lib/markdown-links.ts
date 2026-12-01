@@ -24,6 +24,25 @@ function markdownPageUrl(url: string) {
 }
 
 /**
+ * Where the link target sits in the link's source text, from `from` on. Reads the target as
+ * written, so an escaped or entity-encoded target like `/docs/a?x=1&amp;y=2` is found even though
+ * the parser hands back its decoded form.
+ */
+function rawDestination(source: string, from: number, type: string) {
+  let index = from;
+  while (index < source.length && /\s/.test(source[index])) index++;
+  if (source[index] === '<') {
+    const end = source.indexOf('>', index);
+    return end < 0 ? undefined : { index: index + 1, length: end - index - 1 };
+  }
+  let end = index;
+  while (end < source.length && !/\s/.test(source[end])) end++;
+  // An inline link ends with its closing parenthesis, which is not part of the target
+  if (type === 'link' && end === source.length && source.endsWith(')')) end--;
+  return end > index ? { index, length: end - index } : undefined;
+}
+
+/**
  * Rewrites the docs page links of a Markdown text to absolute `.md` URLs on the production site,
  * for example `/docs/editor/api/commands#chain` to
  * `https://tiptap.dev/docs/editor/api/commands.md#chain`. Reads inline links, reference
@@ -47,16 +66,28 @@ export function absoluteMarkdownLinks(markdown: string) {
       }
     }
     if ((node.type === 'link' || node.type === 'definition') && node.url) {
-      const target = markdownPageUrl(node.url);
       const start = node.position?.start.offset;
       const end = node.position?.end.offset;
-      if (target && start !== undefined && end !== undefined) {
+      if (markdownPageUrl(node.url) && start !== undefined && end !== undefined) {
         const source = markdown.slice(start, end);
         const marker = node.type === 'link' ? '](' : ']:';
-        const before = node.type === 'link' ? source.lastIndexOf(marker) : source.indexOf(marker);
-        const index = before < 0 ? -1 : source.indexOf(node.url, before + marker.length);
-        if (index < 0) throw new Error(`Can not find the target of the link ${source}`);
-        edits.push({ start: start + index, end: start + index + node.url.length, text: target });
+        // Search after the label, so a `](` inside the label or the title is not taken for it
+        const labelEnd = node.children?.at(-1)?.position?.end.offset;
+        const before = source.indexOf(marker, labelEnd === undefined ? 0 : labelEnd - start);
+        const destination =
+          before < 0 ? undefined : rawDestination(source, before + marker.length, node.type);
+        // The target as written keeps its escapes, so the rewritten link stays valid Markdown
+        const target =
+          destination &&
+          markdownPageUrl(source.slice(destination.index, destination.index + destination.length));
+        if (!destination || !target) {
+          throw new Error(`Can not find the target of the link ${source}`);
+        }
+        edits.push({
+          start: start + destination.index,
+          end: start + destination.index + destination.length,
+          text: target,
+        });
       }
     }
     node.children?.forEach(visit);
