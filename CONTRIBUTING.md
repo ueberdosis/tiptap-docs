@@ -15,6 +15,7 @@ To contribute, please follow these steps:
 4. **Test Your Changes**: Ensure your changes work correctly and do not introduce any issues.
    - Run the docs locally with the `pnpm dev` command. Preview the changes in your browser.
    - Run the linter with `pnpm lint` command.
+   - Run the type check with `pnpm types:check` command.
 5. **Commit Your Changes**: Commit your changes with a clear and descriptive commit message. We recommend using the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format.
 6. **Push to Your Fork**: Push your changes to your fork on GitHub.
 7. **Create a Pull Request**: Open a pull request to the `main` branch of the original repository. In the pull request, include:
@@ -25,16 +26,10 @@ To contribute, please follow these steps:
    - Any relevant information that will help the maintainers understand your changes.
 8. **Review and Merge**: Wait for a maintainer to review your changes. Once approved, your changes will be merged.
 
-## Feature Catalog
-
-The catalog at `/editor/extensions/overview` lists every page whose frontmatter has an `extension` block with a `group`. The groups, their order, and their area (Editor or Document Platform) are in `src/content/catalog.ts`; editor groups also make up the sidebar under Features, next to the larger features such as Comments or Conversion, which keep their own sections. A page's plan comes from its `tags`. A new extension page needs a `group` and its npm `package`, as its install command names them.
-
-Industries for the catalog filter are in `src/content/industries.ts`; each lists the features that matter most there, by catalog name.
-
 ## Labels
 
-- **Plan and status come from the feature.** Tag the feature's overview page in its frontmatter (`start`, `team`, `addon`, `restricted`, `mit`; `alpha`, `beta`, `deprecated`). Its pages inherit the plan and status through the sidebar and show them in the page header. Tag a page only when it differs from its feature, such as a Team page inside a Start feature.
-- **The sidebar shows one grey label per entry**, in this order: Deprecated, Paid, New. Paid stands for any plan, add-on, or the pilot program; the page header names which. A group says Paid when all its entries are paid, and the entries below a paid one don't repeat it; a group that mixes free and paid features says nothing, only its paid entries do. Open source stays unlabeled. Alpha and Beta show in the page header, not in the sidebar.
+- Tag a page in its frontmatter (`start`, `team`, `addon`, `restricted`, `mit`; `alpha`, `beta`, `deprecated`).
+- **The sidebar shows one grey label per entry**, in this order: Deprecated, Paid, New. Paid stands for any plan, add-on, or the pilot program; the page header names which. Open source stays unlabeled. Alpha and Beta show in the page header, not in the sidebar.
 - **"New" carries a date and goes away after 90 days.** In frontmatter, `- type: new` with `since: '2026-10-01'`; in a sidebar, `newSince: '2026-10-01'` on the entry.
 
 ## Publishing Documentation
@@ -43,6 +38,6 @@ The documentation is published automatically when changes are pushed to `main`. 
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the same license as the project. For more details, please refer to the [LICENSE.md](LICENSE) file.
+By contributing, you agree that your contributions will be licensed under the same license as the project. For more details, please refer to the [LICENSE](LICENSE) file.
 
 Thank you for helping us improve Tiptap's documentation!

@@ -1,62 +1,46 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { isMarkdownPreferred, rewritePath } from 'fumadocs-core/negotiation';
+import { type NextRequest, NextResponse } from 'next/server';
+import { docsContentRoute, docsRoute, docsV2ContentRoute, docsV2Route } from '@/lib/shared';
 
-/** Accept header values that explicitly request markdown. */
-const MARKDOWN_ACCEPT = /text\/markdown|application\/markdown|text\/x-markdown/i
+/** Page URL → Markdown route, per version. v2 comes first, because latest matches its URLs too. */
+const versions = [
+  [docsV2Route, docsV2ContentRoute],
+  [docsRoute, docsContentRoute],
+].map(([route, contentRoute]) => ({
+  page: rewritePath(`${route}{/*path}`, `${contentRoute}{/*path}/content.md`).rewrite,
+  suffix: rewritePath(`${route}{/*path}.md`, `${contentRoute}{/*path}/content.md`).rewrite,
+}));
 
-/** Non-`.md` file extension → static asset, never markdown. */
-const NON_MD_EXTENSION = /\.(?!md$)[a-z0-9]+$/i
+/** Paths that are not pages: Next.js assets and image resizing, and the API routes. */
+const nonPagePrefixes = [`${docsRoute}/_next/`, `${docsRoute}/api/`, `${docsV2Route}/api/`];
 
-/**
- * Internal signal: set on the rewritten request when Markdown is served under a
- * bare doc URL via `Accept` negotiation (rather than its own `.md` URL). The
- * markdown route reads it to mark such responses uncacheable by shared caches —
- * see the route handler for why. Always normalized here so clients can't forge
- * or suppress it.
- */
-const NEGOTIATED_HEADER = 'x-markdown-negotiated'
+/** True for a path whose last segment has a file extension, for example `/docs/llms.txt`. */
+const isFile = (pathname: string) => /\.[^/]*$/.test(pathname);
 
-export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl
+export default function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (nonPagePrefixes.some((prefix) => pathname.startsWith(prefix))) return NextResponse.next();
 
-  const endsWithMd = pathname.endsWith('.md')
-
-  // Bail for static assets (anything with a non-.md extension).
-  if (!endsWithMd && NON_MD_EXTENSION.test(pathname)) {
-    return NextResponse.next()
+  for (const { suffix } of versions) {
+    const result = suffix(pathname);
+    if (result) return NextResponse.rewrite(new URL(result, request.nextUrl));
   }
 
-  const accept = request.headers.get('accept') ?? ''
-
-  const wantsMarkdown = endsWithMd || MARKDOWN_ACCEPT.test(accept)
-
-  if (!wantsMarkdown) {
-    return NextResponse.next()
+  if (!isFile(pathname) && isMarkdownPreferred(request)) {
+    for (const { page } of versions) {
+      const result = page(pathname);
+      if (result) {
+        return NextResponse.rewrite(new URL(result, request.nextUrl), {
+          headers: {
+            // this URL has two representations, selected by `Accept`
+            Vary: 'Accept',
+            // keeps the Markdown out of shared caches, which may ignore `Vary`
+            'Cache-Control': 'private, no-store',
+          },
+        });
+      }
+    }
   }
 
-  // Normalize to content route segments; map root to the index page.
-  const cleanPath = (endsWithMd ? pathname.slice(0, -'.md'.length) : pathname).replace(
-    /^\/|\/$/g,
-    '',
-  )
-  const target = cleanPath === '' ? 'index' : cleanPath
-
-  const url = request.nextUrl.clone()
-  url.pathname = `/api/md/${target}`
-
-  // Normalize the negotiation signal regardless of what the client sent: a `.md`
-  // URL is its own cache key (safe to cache publicly), whereas an Accept-served
-  // response shares the bare HTML URL's key and must not be shared-cached.
-  const headers = new Headers(request.headers)
-  if (endsWithMd) headers.delete(NEGOTIATED_HEADER)
-  else headers.set(NEGOTIATED_HEADER, '1')
-
-  return NextResponse.rewrite(url, { request: { headers } })
-}
-
-export const config = {
-  // Run on everything except Next internals, the markdown API itself, and
-  // known non-doc top-level files. Asset extensions are filtered in code.
-  matcher: [
-    '/((?!_next/|api/|assets/|\\.well-known/|favicon\\.ico|robots\\.txt|sitemap\\.xml|llms\\.txt).*)',
-  ],
+  return NextResponse.next();
 }
