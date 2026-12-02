@@ -146,6 +146,8 @@ It stops with an error if the config is missing, or has a field it does not know
    | A package of this app, for example `lucide-react`                             | Keeps the line.                                                               |
    | Anything else                                                                 | Stops with an error.                                                          |
 
+   In the v2 AI Changes overview, it replaces the broken AI Agent toolkit example link with an AI Agent extension link to the documentation overview.
+
    An `export` that uses a removed import is removed too. Strict mode does not check the components used inside it.
 
    In the frontmatter, it renames the `component.icon` values listed in `iconRenames` in `component-mapping.ts`. These source names are not `lucide-react` icons. The page body stays unchanged. The script stops with an error when no page uses a listed name.

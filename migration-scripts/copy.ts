@@ -264,7 +264,14 @@ const copyVersion = (version: (typeof versions)[number]) => {
 
   for (const page of pages) {
     const label = `${version.folder}/src/content/${page}`;
-    const source = readFileSync(join(contentDir, page), 'utf8');
+    let source = readFileSync(join(contentDir, page), 'utf8');
+    // Keep the AI Changes link fix when importing the old v2 source.
+    if (version.name === 'v2' && page === 'content-ai/capabilities/changes/overview.mdx') {
+      source = source.replace(
+        '[AI Agent toolkit](/examples/experiments/ai-agent)',
+        '[AI Agent extension](/content-ai/capabilities/agent/overview)',
+      );
+    }
     let tree: MdNode;
     try {
       tree = parser.parse(source) as MdNode;
