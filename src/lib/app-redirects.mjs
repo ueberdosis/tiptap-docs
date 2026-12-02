@@ -66,6 +66,14 @@ export function versionRedirects(appDir) {
         };
       },
     );
+    // The text-generation index has no body. Open its first sidebar page instead.
+    if (version.name === 'latest') {
+      redirects.push({
+        source: withRoute('/ai/basic/text-generation'),
+        destination: withRoute('/ai/basic/text-generation/built-in-commands'),
+        permanent: true,
+      });
+    }
     return { ...version, redirects };
   });
 }
