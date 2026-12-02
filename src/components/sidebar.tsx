@@ -430,12 +430,12 @@ function SidebarFolderContent({
   active,
   ...props
 }: ComponentProps<typeof BaseSidebarFolderContent> & { active?: boolean }) {
-  const { setOpen } = useFolder();
+  const setOpen = useFolder()?.setOpen;
   const pathname = usePathname();
   const activePath = active ? pathname : undefined;
   // Fumadocs only reopens when defaultOpen changes. Keep other folders mounted on navigation.
   useEffect(() => {
-    if (activePath) setOpen(true);
+    if (activePath) setOpen?.(true);
   }, [activePath, setOpen]);
 
   return (
