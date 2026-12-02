@@ -1,67 +1,38 @@
-import createMdx from '@next/mdx'
-import { redirects } from './src/server/redirects.mjs'
+import { createMDX } from 'fumadocs-mdx/next';
+import { appRedirects } from './src/lib/app-redirects.mjs';
+import { isProductionSite, legacyRobots, previewRobots } from './src/lib/shared.ts';
 
-const svgComponentPattern = /^src\/assets\/icons\/.*\.svg$/
+const withMDX = createMDX();
 
 /** @type {import('next').NextConfig} */
-const nextConfig = {
+const config = {
+  reactStrictMode: true,
   output: 'standalone',
-  // Content files are read at runtime via fs (markdown endpoint, llms.txt,
-  // changelogs, and the page route). Node File Trace can't detect these dynamic
-  // reads, so include them in the standalone output explicitly.
-  outputFileTracingIncludes: {
-    '/api/md/[...path]': [
-      './src/content/**/*.mdx',
-      './src/content/resources/changelog/_data/*.json',
-      './src/server/markdown/contentDates.generated.json',
-    ],
-    '/llms.txt': ['./src/content/**/*.mdx'],
-    '/[...markdownPath]': ['./src/content/**/*.mdx'],
+  // On tiptap.dev only `/docs/*` reaches this app, so its JS and CSS are served under `/docs/_next/`.
+  assetPrefix: '/docs',
+  images: { path: '/docs/_next/image' },
+  // Keeps the build under 8 GB of memory. One page worker, and no webpack cache, which holds every compiled page in memory.
+  experimental: { cpus: 1 },
+  webpack: (webpackConfig) => {
+    webpackConfig.cache = false;
+    return webpackConfig;
   },
-  turbopack: {
-    rules: {
-      '*.svg': {
-        condition: {
-          all: [{ not: 'foreign' }, { path: svgComponentPattern }],
-        },
-        loaders: ['@svgr/webpack'],
-        as: '*.js',
-      },
-    },
-  },
-  pageExtensions: ['js', 'jsx', 'mdx', 'ts', 'tsx'],
-  images: { unoptimized: true },
-  basePath: process.env.BASE_PATH ?? '',
   async headers() {
-    const commitSha = process.env.GIT_COMMIT_SHA || 'unknown'
-    const shortSha = commitSha.substring(0, 7)
-    return [
-      {
-        source: '/:path*',
-        headers: [
-          { key: 'X-Git-Commit', value: shortSha },
-          { key: 'X-Git-Branch', value: process.env.GIT_COMMIT_REF_NAME || 'unknown' },
-        ],
-      },
-    ]
+    if (!isProductionSite) {
+      return [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: previewRobots }] }];
+    }
+    // Old versions, for example `/docs/v2`, and everything below them.
+    return ['/docs/v:version(\\d+)', '/docs/v:version(\\d+)/:path*'].map((source) => ({
+      source,
+      headers: [{ key: 'X-Robots-Tag', value: legacyRobots }],
+    }));
   },
   async redirects() {
-    return redirects
+    return [
+      { source: '/', destination: '/docs', permanent: false },
+      ...appRedirects(import.meta.dirname),
+    ];
   },
-}
+};
 
-const withMDX = createMdx({
-  options: {
-    remarkPlugins: ['remark-frontmatter', 'remark-mdx-frontmatter', 'remark-gfm'],
-    rehypePlugins: [
-      [
-        '@shikijs/rehype',
-        {
-          theme: 'github-dark-high-contrast',
-        },
-      ],
-    ],
-  },
-})
-
-export default withMDX(nextConfig)
+export default withMDX(config);
