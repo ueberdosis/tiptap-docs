@@ -175,7 +175,7 @@ Before you change one of these, read its file. A file that copies Fumadocs' look
 
 **A demo at the top of a page**
 
-- Use `<HeaderDemo>` once per page, at the top of the page body, right after `<Intro>`. It takes the same props as `CodeDemo`.
+- Use `<HeaderDemo>` once per page, as the first block of the page body, or right after `<Intro>` when the page has one. It takes the same props as `CodeDemo`.
 - Every other demo is a `CodeDemo`.
 
 **A new label**
