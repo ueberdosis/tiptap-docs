@@ -27,7 +27,7 @@ export type NavigationEntry = {
   children?: NavigationEntry[];
 };
 
-/** One sidebar of the old docs. */
+/** One sidebar tab. */
 export type NavigationTab = {
   title: string;
   /** The source sidebar file. */
@@ -39,7 +39,7 @@ export type NavigationTab = {
   entries: NavigationEntry[];
 };
 
-/** The generated navigation file of one version. */
+/** The navigation file of one version. */
 export type Navigation = { tabs: NavigationTab[] };
 
 /** A page tree folder. Without an index page, its title links to `target`, if set. */
