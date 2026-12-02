@@ -105,12 +105,6 @@ const latestDeclarator = find(
     (node.id as EsNode).value === 'redirects',
 );
 const latest = readList(latestLabel, latestDeclarator?.init as EsNode | undefined);
-// The empty text-generation index opens its first child in the app and imported links.
-latest.push({
-  source: '/ai/basic/text-generation',
-  destination: '/ai/basic/text-generation/built-in-commands',
-  permanent: true,
-});
 
 const v2Label = 'tiptap-docs-v2/next.config.mjs';
 const v2Program = await parseFile(join(sourcesDir, v2Label));
