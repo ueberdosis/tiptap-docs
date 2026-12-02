@@ -289,7 +289,7 @@ const cardGridItem = (source: string, item: MdNode, fail: Fail) => {
     return tag(
       'Card',
       [
-        `icon={<img ${wholeImport(src, fail)} alt="" className="size-6 object-contain" />}`,
+        `icon={<img ${wholeImport(src, fail)} alt="" className="size-6 rounded-none object-contain" />}`,
         titleSource,
         ...href,
       ],
