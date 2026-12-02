@@ -427,7 +427,7 @@ export const isPlainParagraph = (text: string) =>
   /^[^{}<>*_`[\]\\\n#]+$/.test(text) && !/^[-+\d]/.test(text);
 
 /** Rewrites one `ProductCard` to `FeatureCard` with actions. */
-const productCard = (source: string, card: MdNode, fail: Fail, label: string) => {
+const productCard = (source: string, card: MdNode, fail: Fail) => {
   if (!isNamed(card, 'ProductCard')) fail('has a child that is not a <ProductCard>');
   const props = readProps(
     source,
@@ -463,14 +463,6 @@ const productCard = (source: string, card: MdNode, fail: Fail, label: string) =>
   const text = description.source.slice('description="'.length, -1);
   if (!isPlainParagraph(text)) {
     fail('has a description the script cannot copy as text');
-  }
-
-  // Basic AI Generation supports the same deployment options as the other AI tools.
-  if (
-    label.replaceAll('\\', '/') === 'content/docs/index.mdx' &&
-    props.get('title')?.value === 'Basic AI Generation'
-  ) {
-    props.set('tags', { source: 'tags={["Cloud", "On-premises"]}', value: null });
   }
 
   const actions = [{ label: 'Documentation', href: props.get('documentationUrl')?.value }];
@@ -588,7 +580,7 @@ export const cardGrids: ShapeStep = {
       if (className?.value !== gridClass) fail('has a <Grid.Wrapper> with another class');
       lines = cards(node, (child) => gridItem(source, child, fail));
     } else if (isProductGrid) {
-      lines = cards(node, (child) => productCard(source, child, fail, label));
+      lines = cards(node, (child) => productCard(source, child, fail));
     } else if (cardComponents.includes(name)) {
       return fail(`has a <${name}> outside a card grid`);
     } else {
