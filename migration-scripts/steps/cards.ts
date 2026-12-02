@@ -427,7 +427,7 @@ export const isPlainParagraph = (text: string) =>
   /^[^{}<>*_`[\]\\\n#]+$/.test(text) && !/^[-+\d]/.test(text);
 
 /** Rewrites one `ProductCard` to `FeatureCard` with actions. */
-const productCard = (source: string, card: MdNode, fail: Fail) => {
+const productCard = (source: string, card: MdNode, fail: Fail, label: string) => {
   if (!isNamed(card, 'ProductCard')) fail('has a child that is not a <ProductCard>');
   const props = readProps(
     source,
@@ -460,7 +460,7 @@ const productCard = (source: string, card: MdNode, fail: Fail) => {
   }
 
   // These labels describe deployment options, as on the other product cards.
-  if (props.get('title')?.value === 'AI Toolkit') {
+  if (label === 'content/docs/index.mdx' && props.get('title')?.value === 'AI Toolkit') {
     props.set('tags', { source: 'tags={["Cloud", "On-premises"]}', value: null });
   }
 
@@ -585,7 +585,7 @@ export const cardGrids: ShapeStep = {
       if (className?.value !== gridClass) fail('has a <Grid.Wrapper> with another class');
       lines = cards(node, (child) => gridItem(source, child, fail));
     } else if (isProductGrid) {
-      lines = cards(node, (child) => productCard(source, child, fail));
+      lines = cards(node, (child) => productCard(source, child, fail, label));
     } else if (cardComponents.includes(name)) {
       return fail(`has a <${name}> outside a card grid`);
     } else {
