@@ -466,7 +466,10 @@ const productCard = (source: string, card: MdNode, fail: Fail, label: string) =>
   }
 
   // Basic AI Generation supports the same deployment options as the other AI tools.
-  if (label === 'content/docs/index.mdx' && props.get('title')?.value === 'Basic AI Generation') {
+  if (
+    label.replaceAll('\\', '/') === 'content/docs/index.mdx' &&
+    props.get('title')?.value === 'Basic AI Generation'
+  ) {
     props.set('tags', { source: 'tags={["Cloud", "On-premises"]}', value: null });
   }
 
