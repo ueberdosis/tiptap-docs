@@ -475,6 +475,8 @@ function Folder({ item, children }: { item: PageTree.Folder; children: ReactNode
   }
   return (
     <SidebarFolder
+      // Reset active folders on navigation, including ones readers manually closed.
+      key={path.includes(item) ? pathname : 'inactive'}
       collapsible={item.collapsible}
       active={path.includes(item)}
       defaultOpen={item.defaultOpen}
