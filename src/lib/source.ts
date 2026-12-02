@@ -7,6 +7,7 @@ import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
 import { docsPageSchema } from './page-schema';
 import { type RemarkCatalogsOptions, remarkCatalogs } from './remark-catalogs';
 import { remarkEnterpriseCards } from './remark-enterprise-cards';
+import { remarkIntro } from './remark-intro';
 import { filterMarkdownElement, remarkMarkdownExpressions } from './remark-markdown-output';
 import { docsRoute, docsV2Route } from './shared';
 
@@ -16,6 +17,7 @@ const mdxOptions = (catalogs: RemarkCatalogsOptions) =>
     remarkPlugins: (plugins) => [
       [remarkCatalogs, catalogs],
       ...plugins,
+      remarkIntro,
       remarkEnterpriseCards,
       remarkMarkdownExpressions,
     ],
@@ -49,7 +51,7 @@ const docs = defineDocs({
         headingIds: false,
         filterElement: filterMarkdownElement,
       },
-      valueToExport: ['enterpriseCards'],
+      valueToExport: ['enterpriseCards', 'intro'],
     },
   },
   meta: {
@@ -70,7 +72,7 @@ const changelogs = defineCollections({
       headingIds: false,
       filterElement: filterMarkdownElement,
     },
-    valueToExport: ['enterpriseCards'],
+    valueToExport: ['enterpriseCards', 'intro'],
   },
 });
 
@@ -94,7 +96,7 @@ const v2Docs = defineDocs({
         headingIds: false,
         filterElement: filterMarkdownElement,
       },
-      valueToExport: ['enterpriseCards'],
+      valueToExport: ['enterpriseCards', 'intro'],
     },
   },
   meta: {

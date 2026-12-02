@@ -1,3 +1,5 @@
+import { createMarkdownRenderer } from 'fumadocs-core/content/md';
+import { remarkGfm } from 'fumadocs-core/mdx-plugins';
 import {
   DocsBody,
   DocsDescription,
@@ -30,6 +32,9 @@ import { type DocsSource, source as latestSource } from '@/lib/source';
 import { getBreadcrumbJsonLd, getTechArticleJsonLd } from '@/lib/structured-data';
 import { versionTitle } from '@/lib/versions';
 
+// GFM as in the page body, so a bare URL in the intro becomes a link there too
+const { MarkdownServer } = createMarkdownRenderer({ remarkPlugins: [remarkGfm] });
+
 // Fumadocs' page action buttons at the labels' height, so labels and actions read as one row.
 // 14px text: button labels below 14px are hard to read.
 const pageAction = 'h-5.5 py-0 px-2 text-sm';
@@ -49,6 +54,8 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
   const MDX = page.data.body;
   const enterpriseCards =
     (page.data._exports.enterpriseCards as EnterpriseCardData[] | undefined) ?? [];
+  // Markdown of the page's `<Intro>` block, exported by `remarkIntro`. The body renders nothing for it.
+  const intro = page.data._exports.intro as string | undefined;
   const markdownUrl = getPageMarkdownUrl(page).url;
   const version = source === latestSource ? 'latest' : 'v2';
   const structuredPage = { ...page.data, url: page.url };
@@ -84,7 +91,20 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
       <JsonLd data={getTechArticleJsonLd(structuredPage, version)} />
       <JsonLd data={getBreadcrumbJsonLd(structuredPage, version)} />
       <DocsTitle>{page.data.title}</DocsTitle>
-      <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
+      {intro ? (
+        // The intro's paragraph takes the place of Fumadocs' description. `prose` styles its links
+        // and code like the page body.
+        <MarkdownServer
+          components={{
+            p: (props) => <DocsDescription {...props} className="prose mb-0" />,
+            a: createRelativeLink(source, page),
+          }}
+        >
+          {intro}
+        </MarkdownServer>
+      ) : (
+        <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
+      )}
       {/* Labels and page actions in one row, so the page starts sooner */}
       <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b pb-6">
         <PageTags
