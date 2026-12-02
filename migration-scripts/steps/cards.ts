@@ -465,6 +465,11 @@ const productCard = (source: string, card: MdNode, fail: Fail) => {
     fail('has a description the script cannot copy as text');
   }
 
+  // Basic AI Generation supports the same deployment options as the other AI tools.
+  if (props.get('title')?.value === 'Basic AI Generation') {
+    props.set('tags', { source: 'tags={["Cloud", "On-premises"]}', value: null });
+  }
+
   const actions = [{ label: 'Documentation', href: props.get('documentationUrl')?.value }];
   const secondaryUrl = props.get('secondaryUrl')?.value;
   if (secondaryUrl) {
