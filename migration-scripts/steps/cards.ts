@@ -460,7 +460,10 @@ const productCard = (source: string, card: MdNode, fail: Fail, label: string) =>
   }
 
   // These labels describe deployment options, as on the other product cards.
-  if (label === 'content/docs/index.mdx' && props.get('title')?.value === 'AI Toolkit') {
+  if (
+    label.replaceAll('\\', '/') === 'content/docs/index.mdx' &&
+    props.get('title')?.value === 'AI Toolkit'
+  ) {
     props.set('tags', { source: 'tags={["Cloud", "On-premises"]}', value: null });
   }
 
