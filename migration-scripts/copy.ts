@@ -502,11 +502,7 @@ for (const [target, content] of outputs) {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, content);
 }
-for (const [image, from] of copiedImages) {
-  // Use the current Next.js mark instead of the old wordmark in both versions.
-  const asset = image === 'assets/next.png' ? join(import.meta.dirname, 'assets/next.png') : from;
-  cpSync(asset, join(appDir, 'src', image));
-}
+for (const [image, from] of copiedImages) cpSync(from, join(appDir, 'src', image));
 
 console.log(counts.join('\n'));
 console.log(`Copied ${copiedImages.size} images to src/assets/`);

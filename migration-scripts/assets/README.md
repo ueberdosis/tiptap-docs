@@ -1,1 +1,0 @@
-The Next.js mark in `next.png` comes from [Vercel’s brand assets](https://assets.vercel.com/image/upload/v1662130559/nextjs/Icon_light_background.png). `copy.ts` uses it in place of the old Next.js wordmark.
