@@ -459,6 +459,11 @@ const productCard = (source: string, card: MdNode, fail: Fail) => {
     fail('has "tags" that are not a list of strings');
   }
 
+  // These labels describe deployment options, as on the other product cards.
+  if (props.get('title')?.value === 'AI Toolkit') {
+    props.set('tags', { source: 'tags={["Cloud", "On-premises"]}', value: null });
+  }
+
   const description = props.get('description') as Prop;
   const text = description.source.slice('description="'.length, -1);
   if (!isPlainParagraph(text)) {
