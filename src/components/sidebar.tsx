@@ -30,6 +30,7 @@ import {
   SidebarDrawerOverlay,
   SidebarFolder,
   SidebarTrigger,
+  useFolder,
   useFolderDepth,
   useSidebar,
 } from 'fumadocs-ui/components/sidebar/base';
@@ -46,7 +47,7 @@ import {
   MessageCircleIcon,
   SidebarIcon,
 } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, useEffect } from 'react';
 import { cn } from '@/lib/cn';
 import type { TargetFolder } from '@/lib/navigation';
 
@@ -426,8 +427,17 @@ function SidebarFolderLink({
 
 function SidebarFolderContent({
   children,
+  active,
   ...props
-}: ComponentProps<typeof BaseSidebarFolderContent>) {
+}: ComponentProps<typeof BaseSidebarFolderContent> & { active?: boolean }) {
+  const { setOpen } = useFolder();
+  const pathname = usePathname();
+  const activePath = active ? pathname : undefined;
+  // Fumadocs only reopens when defaultOpen changes. Keep other folders mounted on navigation.
+  useEffect(() => {
+    if (activePath) setOpen(true);
+  }, [activePath, setOpen]);
+
   return (
     <BaseSidebarFolderContent {...props} className="relative flex flex-col ms-3 ps-1">
       <span className="absolute start-0 inset-y-1 w-px bg-fd-border" />
@@ -475,14 +485,12 @@ function Folder({ item, children }: { item: PageTree.Folder; children: ReactNode
   }
   return (
     <SidebarFolder
-      // Reset active folders on navigation, including ones readers manually closed.
-      key={path.includes(item) ? pathname : 'inactive'}
       collapsible={item.collapsible}
       active={path.includes(item)}
       defaultOpen={item.defaultOpen}
     >
       {head}
-      <SidebarFolderContent>{children}</SidebarFolderContent>
+      <SidebarFolderContent active={path.includes(item)}>{children}</SidebarFolderContent>
     </SidebarFolder>
   );
 }
