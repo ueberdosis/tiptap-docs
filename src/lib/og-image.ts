@@ -1,7 +1,7 @@
 import { generateOGImage } from 'fumadocs-ui/og';
 import { notFound } from 'next/navigation';
 import { pageMetaDescription } from './page-meta';
-import { appName, getPageImageUrl, ogImageSize } from './shared';
+import { appName, ogImageSize } from './shared';
 import type { DocsSource } from './source';
 
 /** Route handler and static params of the Open Graph images for one docs version. */
@@ -19,11 +19,9 @@ export function createImageRoute(source: DocsSource) {
         ...ogImageSize,
       });
     },
+    /** Renders images on first request and caches them until the next deploy. */
     generateStaticParams() {
-      return source.getPages().map((page) => ({
-        lang: page.locale,
-        slug: getPageImageUrl(page).segments,
-      }));
+      return [];
     },
   };
 }
