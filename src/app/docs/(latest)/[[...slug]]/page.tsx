@@ -7,10 +7,9 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   return <DocsPageContent source={source} contentDir="content/docs" slug={slug} />;
 }
 
-export const dynamicParams = false;
-
+/** Renders pages on first request and caches them until the next deploy. */
 export async function generateStaticParams() {
-  return source.generateParams();
+  return [];
 }
 
 export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): Promise<Metadata> {

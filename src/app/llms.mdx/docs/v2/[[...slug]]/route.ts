@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation';
 import { getPageMarkdown, markdownResponse, markdownVersions } from '@/lib/llms';
-import { getPageMarkdownUrl } from '@/lib/shared';
 
 export const revalidate = false;
 
@@ -17,6 +16,7 @@ export async function GET(
   return markdownResponse(await getPageMarkdown(page, version));
 }
 
+/** Renders Markdown on first request and caches it until the next deploy. */
 export function generateStaticParams() {
-  return version.source.getPages().map((page) => ({ slug: getPageMarkdownUrl(page).segments }));
+  return [];
 }
