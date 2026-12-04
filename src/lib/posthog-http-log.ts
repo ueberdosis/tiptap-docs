@@ -66,14 +66,16 @@ function anonymizeIp(ip: string | null) {
       ? `${v4[1]}.${v4[2]}.${v4[3]}.0`
       : null;
 
-  // IPv6: expand `::` far enough to read the first three groups.
+  // IPv6: expand `::` to the missing zero groups, then keep the first three.
   const v6 = ip.replace(/^\[|\](?::\d+)?$/g, '').split('%')[0];
   if (!/^[0-9a-f:]+$/i.test(v6) || !v6.includes(':')) return null;
-  const [head, tail] = v6.split('::');
-  const groups = head ? head.split(':') : [];
-  if (tail === undefined && groups.length !== 8) return null;
-  if (groups.some((group) => group.length > 4)) return null;
-  while (groups.length < 3) groups.push('0');
+  const parts = v6.split('::');
+  if (parts.length > 2) return null;
+  const [head, tail] = parts.map((part) => (part ? part.split(':') : []));
+  const missing = 8 - head.length - (tail?.length ?? 0);
+  if (tail ? missing < 1 : missing !== 0) return null;
+  const groups = [...head, ...Array(missing).fill('0'), ...(tail ?? [])];
+  if (groups.some((group) => group.length === 0 || group.length > 4)) return null;
 
   return `${groups.slice(0, 3).join(':')}::`;
 }
