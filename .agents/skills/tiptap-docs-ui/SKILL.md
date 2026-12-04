@@ -35,13 +35,9 @@ When you build a proposed part, remove its "(proposed)" marker in the same chang
 12. **Keep custom CSS in `src/app/global.css` small.** Each block gets a comment that says why it exists. Prefer Tailwind classes in the component.
 13. **Write the reason down.** When you leave the Fumadocs look, add a short comment in the code and a line in this file.
 
-## Until go-live: imported content
+## Content sources
 
-This section holds only while the content is imported. It is deleted together with `migration-scripts/` after go-live.
-
-- The pages in `content/docs/` (latest) and `content/v2/` (v2) are imported. Never edit them by hand. Content changes go through the scripts in `migration-scripts/`.
-- The scripts also write these files. Never edit them by hand either: the sidebars (`src/lib/navigation/latest.json`, `v2.json`), `src/lib/enterprise-content.json`, `src/lib/feature-catalog.json` and `src/lib/redirects.json`. A sidebar label belongs in the old docs' sidebar source or in `migration-scripts/sidebars.ts`. Code in `src/` only decides how a label looks.
-- Old components in pages are mapped in `migration-scripts/component-mapping.ts`. Old CSS classes in pages are replaced in `migration-scripts/steps/html-classes.ts`.
+Edit pages in `content/docs/` (latest) and `content/v2/` (v2) directly. Sidebar entries live in `src/lib/navigation/latest.json` and `v2.json`. Enterprise copy, the feature catalog and redirects live in `src/lib/enterprise-content.json`, `src/lib/feature-catalog.json` and `src/lib/redirects.json`.
 
 ## Tokens
 
