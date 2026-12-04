@@ -1,5 +1,6 @@
 import { isMarkdownPreferred, rewritePath } from 'fumadocs-core/negotiation';
-import { type NextRequest, NextResponse } from 'next/server';
+import { type NextFetchEvent, type NextRequest, NextResponse } from 'next/server';
+import { captureHttpLog, shouldLogRequest } from '@/lib/posthog-http-log';
 import { docsContentRoute, docsRoute, docsV2ContentRoute, docsV2Route } from '@/lib/shared';
 
 /** Page URL → Markdown route, per version. v2 comes first, because latest matches its URLs too. */
@@ -17,9 +18,15 @@ const nonPagePrefixes = [`${docsRoute}/_next/`, `${docsRoute}/api/`, `${docsV2Ro
 /** True for a path whose last segment has a file extension, for example `/docs/llms.txt`. */
 const isFile = (pathname: string) => /\.[^/]*$/.test(pathname);
 
-export default function proxy(request: NextRequest) {
+export default function proxy(request: NextRequest, event: NextFetchEvent) {
   const { pathname } = request.nextUrl;
   if (nonPagePrefixes.some((prefix) => pathname.startsWith(prefix))) return NextResponse.next();
+
+  if (shouldLogRequest(request)) {
+    const markdownRequested =
+      pathname.endsWith('.md') || (!isFile(pathname) && isMarkdownPreferred(request));
+    event.waitUntil(captureHttpLog(request, { markdown_requested: markdownRequested }));
+  }
 
   for (const { suffix } of versions) {
     const result = suffix(pathname);

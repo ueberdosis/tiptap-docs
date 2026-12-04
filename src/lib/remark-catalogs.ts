@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { embedSource } from 'fumadocs-core/mdx-plugins/stringifier';
 import * as lucide from 'lucide-react';
 import { remark } from 'remark';
@@ -179,7 +179,7 @@ const listMdx = (dir: string): string[] =>
 
 /**
  * Reads the frontmatter of every page under `folder`, except `index.mdx` and `overview.mdx`, and
- * registers each file as a dependency.
+ * registers each file as a dependency by its absolute path.
  */
 function readPages(
   folder: string,
@@ -190,7 +190,7 @@ function readPages(
     .filter((file) => !/(^|\/)(index|overview)\.mdx$/.test(file))
     .map((file) => {
       const fullPath = join(folder, file);
-      addDependency(fullPath);
+      addDependency(resolve(fullPath));
       const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(fullPath, 'utf8'))?.[1];
       const pagePath = relative(options.dir, fullPath).replace(/\.mdx$/, '');
       return {

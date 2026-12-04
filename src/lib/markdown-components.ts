@@ -112,6 +112,8 @@ export function getMarkdownComponents(version: VersionName): MDXComponents {
     FeatureCard,
     HeaderDemo: codeDemos[version],
     IncidentCard: Card,
+    // Content, so the Markdown keeps it as the first paragraph
+    Intro: ChildrenOnly,
   };
   return new Proxy(components, {
     get(target, key) {

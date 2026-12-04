@@ -7,8 +7,9 @@ export default async function Page(props: PageProps<'/docs/v2/[[...slug]]'>) {
   return <DocsPageContent source={v2Source} contentDir="content/v2" slug={slug} />;
 }
 
+/** Renders pages on first request and caches them until the next deploy. */
 export async function generateStaticParams() {
-  return v2Source.generateParams();
+  return [];
 }
 
 export async function generateMetadata(
