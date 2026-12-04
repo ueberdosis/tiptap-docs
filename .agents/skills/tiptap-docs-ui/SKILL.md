@@ -151,6 +151,8 @@ A label in the sidebar is `SidebarLabel`: the label classes plus `shrink-0 py-0 
 
 Before you change one of these, read its file. A file that copies Fumadocs' look names the Fumadocs version in its first comment (proposed). Compare it with that version's source after a Fumadocs update.
 
+The sidebar reopens active ancestor folders after navigation through Fumadocs’ exported folder state. It keeps other folders mounted so readers’ expansion choices survive navigation (`src/components/sidebar.tsx`).
+
 ## Adding something new
 
 1. Look for a Fumadocs component. If one fits, use it with props and `className`.
