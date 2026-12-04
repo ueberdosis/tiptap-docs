@@ -23,7 +23,7 @@ When you build a proposed part, remove its "(proposed)" marker in the same chang
    3. CSS on what Fumadocs exposes on purpose: `id`s and `data-*` attributes (`#nd-page`, `#nd-page-panel`, `[data-card]`), the CSS variables it sets (`--fd-toc-width`, `--fd-sidebar-width`), its `layout:` variant and its `@container` sizes (`@5xl`). Never on Fumadocs' class names or DOM structure, which change between versions.
    4. A slot built from Fumadocs' exported parts, as the sidebar does (proposed).
    5. Copying Fumadocs' file with `npx @fumadocs/cli customize`. Only with a team decision, since copied files stop getting updates.
-3. **New components and layouts need approval.** Ask before you add a custom component or layout when a standard one does not fit.
+3. **Custom work needs approval.** What needs it and how to ask is in `AGENTS.md`, under "Custom work needs approval".
 4. **Colors come from tokens.** Use the `fd-*` Tailwind classes (`bg-fd-card`, `text-fd-muted-foreground`, `border-fd-border` and so on). No hex values, no Tailwind palette colors like `text-gray-500` or `bg-purple-600`, and none of the old docs' tokens like `grayAlpha-200`, which the site does not define. This also applies to classes in MDX pages. Both themes then work without extra code. The one exception is the frame around a live demo in `code-demo.tsx` and `demo-viewer/`, which matches the demo's own page color.
 5. **The accent is `fd-primary`.** It is Tiptap's purple. Use it for the active state, links and small highlights only. Backgrounds, text and borders stay neutral.
 6. **Use one size per job.** Take the values from the tables below. Do not invent new ones.
@@ -146,7 +146,7 @@ Before you change one of these, read its file. A file that copies Fumadocs' look
 ## Adding something new
 
 1. Look for a Fumadocs component. If one fits, use it with props and `className`.
-2. If not, look at a similar component in `src/components` and copy its classes and patterns. Ask before you add a new component.
+2. If not, look at a similar component in `src/components` and copy its classes and patterns. A new component needs approval (see `AGENTS.md`).
 3. Register MDX components in `src/components/mdx.tsx`.
 4. Add a row to "Components we changed" if it changes a Fumadocs look.
 
