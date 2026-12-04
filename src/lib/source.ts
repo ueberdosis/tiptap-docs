@@ -9,6 +9,7 @@ import { type RemarkCatalogsOptions, remarkCatalogs } from './remark-catalogs';
 import { remarkEnterpriseCards } from './remark-enterprise-cards';
 import { remarkIntro } from './remark-intro';
 import { filterMarkdownElement, remarkMarkdownExpressions } from './remark-markdown-output';
+import { remarkStepsList } from './remark-steps-list';
 import { docsRoute, docsV2Route } from './shared';
 
 const mdxOptions = (catalogs: RemarkCatalogsOptions) =>
@@ -22,6 +23,7 @@ const mdxOptions = (catalogs: RemarkCatalogsOptions) =>
       remarkIntro,
       remarkEnterpriseCards,
       remarkMarkdownExpressions,
+      remarkStepsList,
     ],
     rehypeCodeOptions: {
       ...rehypeCodeDefaultOptions,
