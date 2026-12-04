@@ -1,4 +1,4 @@
-import { rehypeCodeDefaultOptions } from 'fumadocs-core/mdx-plugins';
+import { rehypeCodeDefaultOptions, remarkSteps } from 'fumadocs-core/mdx-plugins';
 import { loader } from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
 import { metaSchema } from 'fumadocs-core/source/schema';
@@ -17,6 +17,8 @@ const mdxOptions = (catalogs: RemarkCatalogsOptions) =>
     remarkPlugins: (plugins) => [
       [remarkCatalogs, catalogs],
       ...plugins,
+      // After `remarkHeading`, so a step heading keeps its ID, such as `#1-install`, and old links work.
+      remarkSteps,
       remarkIntro,
       remarkEnterpriseCards,
       remarkMarkdownExpressions,
