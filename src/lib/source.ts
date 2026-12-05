@@ -46,7 +46,7 @@ const mdxOptions = (catalogs: RemarkCatalogsOptions) =>
 const docs = defineDocs({
   dir: 'content/docs',
   docs: {
-    files: ['**/*.mdx', '!**/_shared/**'],
+    files: ['**/*.mdx', '!**/_shared/**', '!ai/basic/text-generation/index.mdx'],
     schema: docsPageSchema,
     mdxOptions: mdxOptions({ dir: 'content/docs', baseUrl: docsRoute }),
     postprocess: {
