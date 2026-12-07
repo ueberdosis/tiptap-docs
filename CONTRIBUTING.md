@@ -1,36 +1,46 @@
-# Contribution Guidelines
+# Contributing
 
-Thank you for your interest in contributing to the Tiptap documentation. We welcome contributions from everyone and appreciate your help in making our documentation even better.
+Thank you for helping improve the Tiptap docs.
 
-## How to Contribute
+The rules for writing pages and changing the site are in [AGENTS.md](AGENTS.md). They apply to people and AI agents alike. Read them before you start.
 
-To contribute, please follow these steps:
+## Set up
 
-1. **Fork the Repository**: Start by [forking the repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo) and cloning it to your local machine.
-2. **Create a New Branch**: Create a new branch for your changes to keep your work organized and separate from the main branch.
-   - When naming your branch, please use the following format:
-     - `fix/<description>` for fixes to the documentation (typos, incorrect information) or bugs in the website code.
-     - `feature/<description>` for new features of the website or new content of the documentation.
-3. **Make Your Changes**: Implement your changes or additions to the documentation.
-4. **Test Your Changes**: Ensure your changes work correctly and do not introduce any issues.
-   - Run the docs locally with the `pnpm dev` command. Preview the changes in your browser.
-   - Run the linter with `pnpm lint` command.
-5. **Commit Your Changes**: Commit your changes with a clear and descriptive commit message. We recommend using the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format.
-6. **Push to Your Fork**: Push your changes to your fork on GitHub.
-7. **Create a Pull Request**: Open a pull request to the `main` branch of the original repository. In the pull request, include:
-   - A clear title that summarizes your changes.
-   - If your PR documents a change in the [Tiptap repository](https://github.com/ueberdosis/tiptap), add a link to the PR in the Tiptap repository that introduced that change.
-   - Add links to any issues or discussions that are related to your changes.
-   - A detailed description of the changes you made.
-   - Any relevant information that will help the maintainers understand your changes.
-8. **Review and Merge**: Wait for a maintainer to review your changes. Once approved, your changes will be merged.
+1. [Fork the repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo) and clone your fork.
+2. Install the dependencies with `pnpm install`.
+3. Start the docs with `pnpm dev` and open the page you change in your browser.
 
-## Publishing Documentation
+## Make a change
 
-The documentation is published automatically when changes are pushed to `main`. The docs do not have versioned releases, so contributions do not need a changeset or a version bump.
+1. Create a branch from `main`:
+   - `fix/<description>` for wrong or outdated content, typos and bugs in the site.
+   - `feature/<description>` for new content and new site features.
+2. Make your change. Follow [AGENTS.md](AGENTS.md).
+3. Run the checks:
+
+   ```bash
+   pnpm lint
+   pnpm types:check
+   pnpm build
+   ```
+
+4. Commit with a short, clear message. We recommend [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/).
+
+## Open a pull request
+
+Open a pull request into `main`. In it:
+
+- Say what you changed and why.
+- If the change documents a change in the [Tiptap repository](https://github.com/ueberdosis/tiptap), link that pull request.
+- Link related issues or discussions.
+- Name any check you didn't run, and why.
+
+A maintainer reviews it. A new component, a custom layout or a new dependency needs a maintainer's approval first. Open an issue to ask before you build one.
+
+## Publishing
+
+A merge to `main` publishes the docs. There are no versioned releases, so you don't need a changeset or a version bump.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the same license as the project. For more details, please refer to the [LICENSE.md](LICENSE) file.
-
-Thank you for helping us improve Tiptap's documentation!
+By contributing, you agree that your contributions are licensed under the same license as the project. See [LICENSE](LICENSE) and [LICENSE-DOCS](LICENSE-DOCS).
