@@ -4,28 +4,61 @@ The Tiptap documentation, built with Fumadocs. Served at tiptap.dev/docs.
 
 ## Content
 
-| Version | Folder         | URL        |
-| ------- | -------------- | ---------- |
-| Latest  | `content/docs` | `/docs`    |
-| v2      | `content/v2`   | `/docs/v2` |
+| Version | Folder         | URL        | What may change                       |
+| ------- | -------------- | ---------- | ------------------------------------- |
+| Latest  | `content/docs` | `/docs`    | Anything                              |
+| v2      | `content/v2`   | `/docs/v2` | Only fixes of wrong or broken content |
+
+New content goes to latest only.
+
+### Labels
+
+- Tag a page in its frontmatter (`start`, `team`, `addon`, `restricted`, `mit`; `alpha`, `beta`, `deprecated`).
+- The sidebar shows one grey label per entry, in this order: Deprecated, Paid, New. Paid stands for any plan, add-on or the pilot program; the page header names which. Open source stays unlabeled. Alpha and Beta show in the page header, not in the sidebar.
+- "New" carries a date and goes away after 90 days. In frontmatter, `- type: new` with `since: '2026-10-01'`. In a sidebar, `newSince: '2026-10-01'` on the entry.
 
 ## Fumadocs first
 
-- Use native Fumadocs components and layouts directly.
-- Don't write wrappers that only pass props through. Don't build compatibility layers.
-- For how the site looks and how to change Fumadocs, follow `.agents/skills/tiptap-docs-ui/SKILL.md`.
+The site stays on native Fumadocs. Use its components and layouts directly. Change them only through what Fumadocs offers: props, `className`, slots. For how the site looks and the order of these options, follow `.agents/skills/tiptap-docs-ui/SKILL.md`.
 
 ## Custom work needs approval
 
-Custom components, layouts and behavior need a human's approval before you build them.
+### Needs approval before you build it
 
-1. First propose how to solve it with native Fumadocs, even if the result differs a little from the request.
-2. If that doesn't work, propose the custom solution and wait for approval.
+- A new component file in `src/components/`, or a new entry in `src/components/mdx.tsx`
+- A new layout or slot, or a change to how `DocsLayout` or `DocsPage` are put together
+- A Fumadocs file copied with `fumadocs customize`
+- A new frontmatter field in `src/lib/page-schema.ts`
+- A new remark or rehype plugin, a new route, or a change to `next.config.mjs`, search or analytics
+- A new dependency
+
+### No approval needed
+
+- Content changes that use the existing components
+- Props and `className` on Fumadocs components
+- Bug fixes in existing components that keep their props
+- A new value in an existing list, for example a label type
+
+### Never allowed
+
+- CSS that targets Fumadocs class names or DOM structure
+- Wrappers that only pass props through, and compatibility layers
+- New code built on the AI chat starter files: `src/components/ai/`, `src/components/tabs/ui.tsx`, `src/components/ui/button.tsx`
+- Hex colors or Tailwind palette colors
+
+### How to ask
+
+1. Stop before you write code.
+2. Look for what already exists: Fumadocs first, then `src/components`.
+3. Propose the native solution and say how close it gets to the request.
+4. If it doesn't fit, propose the custom solution and list the files it touches.
+5. Wait for a maintainer's approval. An agent gets it from the person in the chat. A contributor gets it in a GitHub issue.
+6. In the pull request, say who approved it and where.
 
 ## Rules
 
-- Don't add dependencies without approval.
 - Branch from `main` and open a pull request into `main`. A merge to `main` deploys production. Never push to `main`. Don't touch other branches.
+- Name branches and write pull requests as described in `CONTRIBUTING.md`.
 - This repository is public. Never commit secrets, env files, internal links, ticket IDs or internal notes. This includes commit messages and pull requests.
 - Local and preview builds must never send production analytics or feedback.
 
