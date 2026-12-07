@@ -47,22 +47,13 @@ export const docsLlms = versionLlms(markdownVersions.latest);
 /** Fumadocs `llms()` of the v2 pages. */
 export const v2Llms = versionLlms(markdownVersions.v2);
 
-/** Removes HTML tags and collapses whitespace. */
-function stripHtml(value: string) {
-  let previous: string;
-  let output = value;
-  do {
-    previous = output;
-    output = output.replace(/<[^<>]*>/g, '');
-  } while (output !== previous);
-  return output.replace(/\s+/g, ' ').trim();
-}
-
 const pageTitle = (page: Page) => page.data.title ?? page.data.meta?.title;
 
+// Descriptions are plain text. A tag in them is a tag name, for example "support for <a> tags",
+// so it stays.
 const pageDescription = (page: Page) => {
   const description = page.data.description ?? page.data.meta?.description;
-  return description ? stripHtml(description) : undefined;
+  return description ? description.replace(/\s+/g, ' ').trim() : undefined;
 };
 
 /** Absolute URL of the HTML page. */
