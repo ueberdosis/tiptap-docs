@@ -1,107 +1,73 @@
-import { Inter } from 'next/font/google'
-import './globals.css'
-import Script from 'next/script'
-import { cn } from '@/utils'
-import { Providers } from '@/components/Providers'
-import { createMetadata } from '@/server/createMetadata'
-import { Search } from '@/components/Search'
-import { createCanonicalUrl } from '@/server/createCanonicalUrl'
-import { FULL_DOMAIN, GTM_ID } from '@/utils/constants'
-const inter = Inter({ subsets: ['latin'] })
+import './global.css';
+import type { Metadata } from 'next';
+import { Inter } from 'next/font/google';
+import Script from 'next/script';
+import { JsonLd } from '@/components/json-ld';
+import { PageViewTracker } from '@/components/page-view-tracker';
+import { Provider } from '@/components/provider';
+import { isProductionSite, previewRobots, siteUrl } from '@/lib/shared';
+import { organizationJsonLd } from '@/lib/structured-data';
 
-export async function getMetadata() {
-  return createMetadata({
-    title: 'Tiptap Suite Documentation',
-    description: 'Documentation for Tiptap and all Tiptap products',
-    ogTitle: 'Tiptap Suite Documentation',
-    canonicalUrl: createCanonicalUrl([]),
-  })
-}
+export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
+  robots: isProductionSite ? undefined : previewRobots,
+};
 
-const GTM_SCRIPT = `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+const inter = Inter({
+  subsets: ['latin'],
+});
+
+// Analytics and consent load only on the production site.
+const gtmId = isProductionSite ? process.env.NEXT_PUBLIC_GTM_ID : undefined;
+const cookiebotId = isProductionSite ? process.env.NEXT_PUBLIC_COOKIEBOT_ID : undefined;
+
+const gtmScript = `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
 new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
 j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','${GTM_ID}');`
+})(window,document,'script','dataLayer','${gtmId}');`;
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
-  const organizationSchema = {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
-    url: 'https://tiptap.dev',
-    sameAs: [
-      'https://www.linkedin.com/company/tiptapdev/',
-      'https://github.com/ueberdosis/tiptap',
-      'https://discord.com/invite/WtJ49jGshW',
-      'https://www.pinterest.co.uk/brand/',
-      'https://twitter.com/tiptap_editor',
-    ],
-    image: `${FULL_DOMAIN}assets/images/example-image.jpg`,
-    logo: `${FULL_DOMAIN}assets/images/tiptap-logo.png`,
-    foundingDate: '2023',
-    name: 'Tiptap',
-    alternateName: 'Tiptap Editor',
-    legalName: 'Tiptap GmbH',
-    description:
-      'A suite of open source content editing and real-time collaboration tools for developers building apps like Notion or Google Docs.',
-    address: {
-      '@type': 'PostalAddress',
-      streetAddress: 'Kurfürstenstraße 56',
-      addressLocality: 'Berlin',
-      addressCountry: 'DE',
-      addressRegion: 'Berlin',
-      postalCode: '10785',
-    },
-    vatID: 'DE358781150',
-    email: 'humans@tiptap.dev',
-    telephone: '+49-30-85730603',
-  }
-
+export default function Layout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" data-scroll-behavior="smooth">
-      <head>
-        <link rel="icon" href={`${FULL_DOMAIN}/favicon.png`} sizes="any" />
-        <meta name="docsearch:version" content="2.x" />
-      </head>
-      <body className={cn(inter.className, 'bg-warmGray text-black')}>
-        {GTM_ID ? (
+    <html lang="en" className={inter.className} suppressHydrationWarning>
+      <body className="flex flex-col min-h-screen">
+        {gtmId ? (
           <noscript>
+            {/* biome-ignore lint/a11y/useIframeTitle: standard GTM noscript iframe, hidden */}
             <iframe
-              src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+              src={`https://www.googletagmanager.com/ns.html?id=${gtmId}`}
               height="0"
               width="0"
               style={{ display: 'none', visibility: 'hidden' }}
-            ></iframe>
+            />
           </noscript>
         ) : null}
-        <Providers>
-          {children}
-          <Search />
-        </Providers>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(organizationSchema),
-          }}
-        ></script>
-        {process.env.NEXT_PUBLIC_COOKIEBOT_ID ? (
+        {/* First Tab stop, hidden until focused: skips the header and sidebar (WCAG 2.4.1) */}
+        <a
+          href="#nd-page"
+          className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:border focus:bg-fd-background focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-fd-ring"
+        >
+          Skip to content
+        </a>
+        <Provider>{children}</Provider>
+        <JsonLd data={organizationJsonLd} />
+        {cookiebotId ? (
           <Script
             id="Cookiebot"
             src="https://consent.cookiebot.com/uc.js"
-            data-cbid={process.env.NEXT_PUBLIC_COOKIEBOT_ID ?? ''}
+            data-cbid={cookiebotId}
             type="text/javascript"
-          ></Script>
+          />
         ) : null}
-        {GTM_ID ? (
-          <Script id="GTM" strategy="beforeInteractive">
-            {GTM_SCRIPT}
-          </Script>
+        {gtmId ? (
+          <>
+            <Script id="GTM" strategy="beforeInteractive">
+              {gtmScript}
+            </Script>
+            <PageViewTracker />
+          </>
         ) : null}
       </body>
     </html>
-  )
+  );
 }
