@@ -1,4 +1,4 @@
-/** The latest feature catalog, as `migration-scripts/feature-catalog.ts` writes it. */
+/** The latest feature catalog in `feature-catalog.json`. */
 export type FeatureCatalogData = {
   /** Plan filters in source order: `value` for the URL and the cards, `label` for the button. */
   plans: { value: string; label: string }[];

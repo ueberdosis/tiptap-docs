@@ -1,4 +1,4 @@
-import { rehypeCodeDefaultOptions } from 'fumadocs-core/mdx-plugins';
+import { rehypeCodeDefaultOptions, remarkSteps } from 'fumadocs-core/mdx-plugins';
 import { loader } from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
 import { metaSchema } from 'fumadocs-core/source/schema';
@@ -9,6 +9,7 @@ import { type RemarkCatalogsOptions, remarkCatalogs } from './remark-catalogs';
 import { remarkEnterpriseCards } from './remark-enterprise-cards';
 import { remarkIntro } from './remark-intro';
 import { filterMarkdownElement, remarkMarkdownExpressions } from './remark-markdown-output';
+import { remarkStepsList } from './remark-steps-list';
 import { docsRoute, docsV2Route } from './shared';
 
 const mdxOptions = (catalogs: RemarkCatalogsOptions) =>
@@ -17,9 +18,12 @@ const mdxOptions = (catalogs: RemarkCatalogsOptions) =>
     remarkPlugins: (plugins) => [
       [remarkCatalogs, catalogs],
       ...plugins,
+      // After `remarkHeading`, so a step heading keeps its ID, such as `#1-install`, and old links work.
+      remarkSteps,
       remarkIntro,
       remarkEnterpriseCards,
       remarkMarkdownExpressions,
+      remarkStepsList,
     ],
     rehypeCodeOptions: {
       ...rehypeCodeDefaultOptions,
