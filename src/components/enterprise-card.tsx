@@ -2,7 +2,6 @@
 
 import { buttonVariants } from 'fumadocs-ui/components/ui/button';
 import { useSpaciousLayout } from 'fumadocs-ui/layouts/spacious';
-import { useDocsPage } from 'fumadocs-ui/layouts/spacious/page';
 import { ArrowRightIcon } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import enterpriseContent from '@/lib/enterprise-content.json';
@@ -84,8 +83,7 @@ type EnterpriseCardProps = Omit<EnterpriseCardBoxProps, 'className'> & {
 /** Enterprise card for MDX pages. */
 export function EnterpriseCard({ renderMode = 'sidebar', ...props }: EnterpriseCardProps) {
   const { aiChat } = useSpaciousLayout().props;
-  const { full } = useDocsPage();
-  const tocHidden = full || Boolean(aiChat?.open && aiChat.panel);
+  const tocHidden = Boolean(aiChat?.open && aiChat.panel);
 
   return (
     <EnterpriseCardBox
