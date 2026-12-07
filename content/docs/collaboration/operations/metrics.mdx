@@ -27,8 +27,7 @@ https://YOUR_APP_ID.collab.tiptap.cloud/
 Replace `YOUR_APP_ID` with your document server ID, which is labeled "Document server ID" in the [Cloud dashboard](https://cloud.tiptap.dev/v2/configuration/document-server).
 
 ### Authentication
-Authenticate your API requests by including your API secret in the `Authorization` header. You can find your API secret in
-the [settings](https://cloud.tiptap.dev/v2/configuration/document-server) of your Tiptap Cloud dashboard.
+Authenticate your API requests the same way as for the [REST API](/docs/collaboration/documents/rest-api#authentication): with a signed token carrying the `Documents:Api:All` permission, sent as `Authorization: Bearer <jwt>`. The previous API secret still works and is documented under [Legacy authentication](/docs/authentication/legacy).
 
 ### Document identifiers
 If your document identifier contains a slash (`/`), encode it as `%2F`, e.g., using `encodeURIComponent`.
@@ -103,4 +102,138 @@ HTTP 200:
 
 DB:ok
 REDIS:inactive
+```
+
+## Connection logs
+
+Every Document server records its connection counts every 30 seconds. The counters reset at midnight (UTC), so the last entry of a day holds the totals of that day. Entries older than 14 days are reduced to the last entry of each day.
+
+Each entry contains:
+
+- `total_connections`: the number of connections opened that day.
+- `max_concurrent_connections`: the highest number of concurrent connections that day.
+- `localhost_connections`: the number of connections opened that day from `localhost`, for example by the server itself.
+
+### Daily connection logs
+
+```bash
+GET /api/connection-logs/aggregate
+```
+
+Returns the last entry of every day, oldest first.
+
+```json
+[
+  {
+    "date": "2026-03-01T00:00:00.000Z",
+    "total_connections": 1520,
+    "max_concurrent_connections": 87,
+    "localhost_connections": 4
+  }
+]
+```
+
+### Last connection log of a day
+
+```bash
+GET /api/connection-logs/last?date=2026-03-01
+```
+
+Returns the last entry of the given day (`YYYY-MM-DD`, UTC). Returns `400` if `date` is missing, or `404` if no entry exists for that day.
+
+```json
+{
+  "id": 48211,
+  "total_connections": 1520,
+  "max_concurrent_connections": 87,
+  "localhost_connections": 4,
+  "created_at": "2026-03-01T23:59:45.000Z"
+}
+```
+
+### Maximum concurrent connections
+
+```bash
+GET /api/connection-logs/max-concurrent?from=:from&to=:to
+```
+
+Returns the highest number of concurrent connections between `from` and `to` (ISO timestamps, both optional), as `{ "maxConcurrent": 87 }`.
+
+### Total connections
+
+```bash
+GET /api/connection-logs/total-connections?from=:from&to=:to
+```
+
+Returns the number of connections opened between `from` and `to` (ISO timestamps, both optional), summed over the days, as `{ "total": 45210 }`.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/connection-logs/total-connections?from=2026-03-01T00:00:00Z&to=2026-03-31T23:59:59Z' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+## Monthly active documents
+
+A document counts as active in a billing period once it is loaded (`read`) or stored (`write`) in that period. These endpoints return the monthly active documents (MAD) per billing period. By default, a billing period starts on the first day of the month.
+
+### Count active documents
+
+```bash
+GET /api/mad/count?period=:period&accessType=:accessType
+```
+
+Returns the number of distinct active documents in a billing period.
+
+- `period`: the start of the billing period as an ISO timestamp. Defaults to the current period.
+- `accessType`: only count documents with this access type, `read` or `write`.
+
+```json
+{
+  "count": 312,
+  "period": "2026-03-01T00:00:00.000Z"
+}
+```
+
+### List active documents
+
+```bash
+GET /api/mad/documents?period=:period&accessType=:accessType&take=100&skip=0
+```
+
+Returns the activations of a billing period, newest first, with the same `period` and `accessType` parameters as the count. Use `take` (default: `100`) and `skip` to paginate. `total` is the number of matching activations.
+
+```json
+{
+  "documents": [
+    {
+      "documentName": "document-1",
+      "accessType": "write",
+      "source": "websocket:store",
+      "activatedAt": "2026-03-04T08:12:31.000Z"
+    }
+  ],
+  "total": 312,
+  "period": "2026-03-01T00:00:00.000Z"
+}
+```
+
+### Active documents per billing period
+
+```bash
+GET /api/mad/periods?months=12
+```
+
+Returns the number of active documents for each billing period, newest first. `months` sets how many months of history to include (default: `12`). `total` counts distinct documents, while `read` and `write` count activations by access type.
+
+```json
+{
+  "periods": [
+    {
+      "period": "2026-03-01T00:00:00.000Z",
+      "total": 312,
+      "read": 40,
+      "write": 290
+    }
+  ]
+}
 ```

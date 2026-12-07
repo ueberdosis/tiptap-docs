@@ -55,6 +55,7 @@ Access the Collaboration Management API to manage your documents efficiently. Fo
 | Create Document    | POST       | `/api/documents/:identifier`                 | Create a document using a `yjs` or `json` update message.                                    |
 | Batch Import Documents | PUT    | `/api/admin/batch-import`                    | Import multiple documents in bulk.                                                           |
 | Get Document       | GET        | `/api/documents/:identifier`                 | Get a document in `json` or `yjs` format.                                                    |
+| Get Multiple Documents | POST   | `/api/batch/documents/get`                   | Get the content of up to 100 documents in one call.                                          |
 | List Documents     | GET        | `/api/documents`                             | Retrieve a list of all documents with pagination options.                                    |
 | Duplicate Document | POST + GET | `/api/documents/:identifier` (GET then POST) | Duplicate a document by retrieving it and then creating it with a new identifier.            |
 | Encrypt Document   | POST       | `/api/documents/:identifier/encrypt`         | Encrypt a document using Base64.                                                             |
@@ -68,11 +69,28 @@ Access the Collaboration Management API to manage your documents efficiently. Fo
 | Check Document Exists | HEAD    | `/api/documents/:identifier`                 | Check whether a document exists (no response body).                                          |
 | Delete Document    | DELETE     | `/api/documents/:identifier`                 | Delete a document from the server.                                                           |
 | Delete Version     | DELETE     | `/api/documents/:identifier/versions/:versionId` | Delete a specific version of a document.                                                 |
+| Delete Versions    | DELETE     | `/api/documents/:identifier/versions`        | Delete several versions, or all versions, of a document.                                     |
 | Export Document    | GET        | `/api/documents/:identifier/export`          | Export a document and all its versions as a `.zip` archive.                                  |
 | Import Document    | POST       | `/api/documents/:identifier/import`          | Import a document (and its versions) from an exported `.zip` archive.                        |
 | Send Stateless Message | POST   | `/api/documents/:identifier/stateless`       | Broadcast a stateless message to all connected clients of a document.                        |
+| Lock Document      | POST       | `/api/documents/:identifier/lock`            | Stop a document from being loaded.                                                           |
+| Unlock Document    | POST       | `/api/documents/:identifier/unlock`          | Allow a locked document to be loaded again.                                                  |
+| Move Document to S3 | POST      | `/api/documents/:identifier/moveToS3`        | Move a document's storage from the database to S3 (on-premises only).                        |
+| Get Document Status | GET       | `/api/documents/:identifier/status`          | Get whether a document is active or inactive (Enterprise only).                              |
+| Deactivate Document | POST      | `/api/documents/:identifier/deactivate`      | Mark a document as inactive (Enterprise only).                                               |
 
-Take a look at the [metrics and statistics endpoints](/docs/collaboration/operations/metrics) as well!
+The following endpoints act on the whole Document server instead of a single document:
+
+| Operation          | Method     | Endpoint                                     | Description                                                                                  |
+| ------------------ | ---------- | -------------------------------------------- |----------------------------------------------------------------------------------------------|
+| Delete Multiple Documents | DELETE | `/api/admin/deleteDocuments`              | Delete a list of documents, or all documents.                                                |
+| Export All Documents | POST     | `/api/admin/export`                          | Export all documents and their versions as a `.zip` archive, optionally in chunks.           |
+| Import All Documents | POST     | `/api/admin/import`                          | Import an archive created with the export all documents endpoint.                            |
+| Send Stateless Message to All Documents | POST | `/api/admin/stateless`          | Broadcast a stateless message to all clients connected to any document.                      |
+| Revoke JWT         | POST       | `/api/admin/revokeJwt`                       | Close connections and reject tokens issued before now, by user and document.                 |
+| Clear Key Cache    | POST       | `/api/admin/access-control/clear-key-cache`  | Fetch the token verification keys again, for example after rotating a key.                   |
+
+Take a look at the [metrics and statistics endpoints](/docs/collaboration/operations/metrics), the [webhook logs endpoint](/docs/collaboration/core-concepts/webhooks#inspect-webhook-deliveries), and the [settings endpoints](/docs/collaboration/operations/configure#managing-settings-via-api) as well!
 
 ## Create a document
 
@@ -224,6 +242,37 @@ const fetchResult = await fetch(
 Y.applyUpdate(ydoc, Buffer.from(await docUpdateAsBinaryResponse.arrayBuffer()))
 ```
 
+## Get multiple documents
+
+```bash
+POST /api/batch/documents/get?format=:format&fragment=:fragment
+```
+
+This call returns the content of several documents in one request, so you don't have to send one request per document. List the document names in the `documents` array of the JSON body. Duplicate names are only returned once.
+
+- `format` supports `json`, `text`, or `base64` (default: `json`). `yjs` isn't available, because a binary update can't be embedded in a JSON response. Use `base64` to get the Yjs update as a base64 string.
+- `fragment` works like on [Get a document](#get-a-document) and applies to every requested document.
+
+The endpoint returns HTTP status `200` with a JSON object keyed by document name, in the order the names were requested. A document that doesn't exist, or whose stored state can't be read, is returned as `null` instead of failing the whole request. It returns `400` if the body isn't valid JSON, `documents` is missing, empty, or not an array of strings, or `format` isn't supported.
+
+You can request up to 100 documents per call. On-premises deployments can change the limit with the `api_batch_documents_max` setting or the `COLLAB_API_BATCH_DOCUMENTS_MAX` environment variable.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/batch/documents/get?format=json' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "documents": ["document-1", "document-2"] }'
+```
+
+**Example response**
+
+```json
+{
+  "document-1": { "type": "doc", "content": [] },
+  "document-2": null
+}
+```
+
 ## List documents
 
 ```bash
@@ -266,7 +315,7 @@ await axios.post(
 )
 ```
 
-Note that the new document will not have the versions of the source document. If you want to preserve versions, you can use the import/export endpoint (see the postman collection)
+Note that the new document will not have the versions of the source document. If you want to preserve versions, [export and import the document](#export-and-import-a-document) instead.
 
 ## Encrypt a document
 
@@ -310,6 +359,79 @@ Every version's `meta` object automatically includes a `__tiptap` key with serve
 
 For a full interactive reference of all version endpoints, see the [Postman Collection](https://www.postman.com/tiptap-platform/workspace/tiptap-workspace/folder/33042171-a6e8aa7e-c077-46ee-a2a3-241f8efd5d25?action=share&creator=33042171&active-environment=33042171-378cfb31-9c16-40f0-95b8-b9f0d3c7d2ab).
 
+### List versions
+
+```bash
+GET /api/documents/:identifier/versions?skip=:skip&take=:take&orderDirection=:orderDirection
+```
+
+This call returns the versions of a document as an array. Each entry has the `version` number, `createdAt`, and, if set, `name` and `meta`. The version content isn't included.
+
+- `orderDirection`: sort by version number, `asc` (default) or `desc`.
+- `take`: the maximum number of versions to return. All versions are returned if omitted.
+- `skip`: the number of versions to skip.
+
+The endpoint returns HTTP status `200`, `400` if `skip`, `take`, or `orderDirection` is invalid, or `404` if the document does not exist.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/versions?orderDirection=desc&take=10' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+**Example response**
+
+```json
+[
+  {
+    "version": 2,
+    "name": "Final draft",
+    "meta": { "__tiptap": { "...": "..." } },
+    "createdAt": "2026-03-02T10:00:00.000Z"
+  },
+  {
+    "version": 1,
+    "createdAt": "2026-03-01T10:00:00.000Z"
+  }
+]
+```
+
+### Get a version
+
+```bash
+GET /api/documents/:identifier/versions/:versionId
+```
+
+This call returns a single version in the same format as the list. The `:versionId` is the version number.
+
+The endpoint returns HTTP status `200`, `400` if `:versionId` isn't a number, or `404` if the document or version does not exist.
+
+To get the content of a version, use [Get a document](#get-a-document) with the `version` query parameter.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/versions/VERSION_ID' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+### Create a version
+
+```bash
+POST /api/documents/:identifier/versions?user=:user
+```
+
+This call creates a new version from the current state of the document, even if the document hasn't changed since the last version. The JSON body is optional and can contain a `name` and a `meta` object. Pass the `user` query parameter to associate the version with a user ID.
+
+The endpoint returns HTTP status `204` if the version was created, `404` if the document does not exist, or `422` if the body isn't valid JSON or the version couldn't be stored, for example because of concurrent requests for the same document. A request that failed with `422` for that reason can be retried.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/versions' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{
+    "name": "Before the review",
+    "meta": { "reviewId": "123" }
+}'
+```
+
 ### Revert to version
 
 ```bash
@@ -349,6 +471,28 @@ The endpoint returns HTTP status `204` if the version was deleted successfully, 
 ```bash
 curl --location --request DELETE 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/versions/VERSION_ID' \
 --header 'Authorization: YOUR_SECRET_FROM_SETTINGS_AREA'
+```
+
+### Delete multiple versions
+
+```bash
+DELETE /api/documents/:identifier/versions
+```
+
+This call deletes several versions of a document at once. List the version numbers in the `versions` array of the JSON body. To delete all versions of the document, send an empty body.
+
+The endpoint returns HTTP status `204` if the versions were deleted, `400` if the body isn't valid JSON or `versions` isn't a non-empty array of numbers, or `404` if the document does not exist. Version numbers that don't exist are ignored.
+
+```bash
+# Delete versions 1, 2 and 3
+curl --location --request DELETE 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/versions' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "versions": [1, 2, 3] }'
+
+# Delete all versions
+curl --location --request DELETE 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/versions' \
+--header 'Authorization: Bearer YOUR_JWT'
 ```
 
 
@@ -464,3 +608,167 @@ curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_
 --header 'Authorization: YOUR_SECRET_FROM_SETTINGS_AREA' \
 --header 'Content-Type: application/json' \
 --data '{ "type": "ping", "payload": "hello" }'
+```
+
+## Lock and unlock a document
+
+```bash
+POST /api/documents/:identifier/lock
+POST /api/documents/:identifier/unlock
+```
+
+A locked document can't be loaded. Clients that try to connect to it fail until the document is unlocked again. Locking is useful if a specific document causes stability problems on your server and you want to stop it from being loaded while you investigate.
+
+The server also locks a document automatically if its stored state can't be applied when loading it. Use the unlock endpoint to make such a document available again.
+
+Both endpoints return HTTP status `204` on success, or `404` if the document does not exist.
+
+```bash
+curl --location --request POST 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/unlock' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+## Move a document to S3
+
+```bash
+POST /api/documents/:identifier/moveToS3
+```
+
+This call moves the storage of a document from the database to S3. It is only available on on-premises deployments that store documents in S3 (`AWS_USE_S3=1`).
+
+The endpoint returns HTTP status `200` with an empty body once the document was moved, `404` if the document does not exist, or `500` if moving it failed.
+
+```bash
+curl --location --request POST 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/moveToS3' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+## Get and change the document status
+
+<Callout title="Enterprise only" type="info">
+  These endpoints are only available on Enterprise plans.
+</Callout>
+
+```bash
+GET /api/documents/:identifier/status
+POST /api/documents/:identifier/deactivate
+```
+
+The status endpoint returns whether a document is currently active for billing purposes, as `{ "active": true }` or `{ "active": false }`. The deactivate endpoint marks a document as inactive.
+
+The status endpoint returns HTTP status `200`, the deactivate endpoint `204`. Both return `404` if the document does not exist.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/status' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+## Server-wide operations
+
+These endpoints act on all documents of your Document server.
+
+### Delete multiple documents
+
+```bash
+DELETE /api/admin/deleteDocuments
+```
+
+This call deletes the documents listed in the `documents` array of the JSON body. Each document is deleted like with [Delete a document](#delete-a-document).
+
+The endpoint returns HTTP status `204` if all documents were deleted, `400` if the body isn't valid JSON, or `500` if deleting one of the documents failed. Documents are deleted one after another, so the documents before the failed one are already deleted.
+
+```bash
+curl --location --request DELETE 'https://YOUR_APP_ID.collab.tiptap.cloud/api/admin/deleteDocuments' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "documents": ["document-1", "document-2"] }'
+```
+
+If the body is empty or `documents` is an empty array, the call deletes **all** documents. This is only allowed on on-premises deployments where the `allow_delete_all_documents` setting is set to `1` directly in the database. Otherwise, the endpoint returns `403`.
+
+### Export and import all documents
+
+```bash
+POST /api/admin/export?take=:take&skip=:skip
+POST /api/admin/import
+```
+
+Use these endpoints to move all documents, together with their versions, to another Document server, or to create a full backup. They work like [exporting and importing a single document](#export-and-import-a-document), but the archive contains many documents. An archive of a single document can't be imported with `/api/admin/import`; use the single-document import endpoint for it.
+
+The export endpoint returns HTTP status `200` with a `.zip` archive (`Content-Type: application/zip`), or `400` if `skip` or `take` is invalid.
+
+For more than a few thousand documents, export in chunks. Pass `take` to export at most that many documents per archive. If more documents follow, the response has an `X-Export-Next-Skip` header. Request the next chunk with `skip` set to that value, and repeat until a response has no `X-Export-Next-Skip` header. `skip` and `take` count documents in creation order, like in [List documents](#list-documents), so don't delete documents during a chunked export. A single archive must stay below 4 GiB.
+
+```bash
+curl --location --request POST 'https://YOUR_APP_ID.collab.tiptap.cloud/api/admin/export?take=1000' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--dump-header headers.txt \
+--output export-0.zip
+```
+
+To import an archive, send it as the raw request body. Documents in the archive replace existing documents with the same name. The import doesn't trigger any hooks, so no webhooks are sent.
+
+Requests that fail validation are rejected before the import starts: `400` if the archive is invalid, empty, or contains a single document, and `413` if it exceeds the maximum body size. Once the import starts, the endpoint responds with HTTP status `200` (`Content-Type: application/x-ndjson`) and streams newline-delimited JSON events. A `progress` event is sent every 15 seconds. The stream ends with one of these events, so check the last event instead of the HTTP status:
+
+- `{ "event": "done", "status": 201 }`: all documents were imported.
+- `{ "event": "done", "status": 207, "failures": [...] }`: some documents failed. `failures` lists the `name` and `error` of each one.
+- `{ "event": "error", "status": 422, "message": "..." }`: the import failed.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/admin/import' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/zip' \
+--data-binary '@export-0.zip'
+```
+
+### Send a stateless message to all documents
+
+```bash
+POST /api/admin/stateless
+```
+
+This call sends a custom payload to all clients that are currently connected to any document, on every server of a cluster. Like with [Send a stateless message](#send-a-stateless-message), clients receive it as a stateless message. Documents that nobody has open aren't loaded.
+
+The request body is sent verbatim as the payload. The endpoint returns HTTP status `204` once the message was sent, or `422` if the body is empty.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/admin/stateless' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "type": "maintenance", "message": "The editor restarts in 5 minutes" }'
+```
+
+### Revoke JWTs
+
+```bash
+POST /api/admin/revokeJwt?sub=:sub&document=:document&revokeBefore=:revokeBefore
+```
+
+This call closes the matching connections and rejects tokens that were issued (`iat`) before the time of the call, so revoked users can't reconnect with their existing tokens. Tokens issued after the call keep working.
+
+- `sub`: only revoke tokens of this user (the `sub` claim). Repeat the parameter to revoke several users. Without `sub`, tokens of all users are revoked.
+- `document`: only revoke access to this document. Repeat the parameter for several documents. Without `document`, access to all documents is revoked.
+- `revokeBefore`: a Unix timestamp in seconds. Revoke tokens issued before this time instead of before the time of the call. Connections with tokens issued later stay open. The timestamp must not be in the future.
+
+The endpoint returns HTTP status `204`, or `400` if `revokeBefore` isn't a valid timestamp or is in the future.
+
+```bash
+# Close all connections of user-1 to document-1 and reject their current tokens for it
+curl --location --request POST 'https://YOUR_APP_ID.collab.tiptap.cloud/api/admin/revokeJwt?sub=user-1&document=document-1' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+### Clear the key cache
+
+```bash
+POST /api/admin/access-control/clear-key-cache
+```
+
+The Document server caches the keys it uses to verify [signed tokens](/docs/authentication) for a few minutes. This call clears the cache, so the keys are fetched again on the next request. Use it after adding or rotating a signing key if new tokens should be accepted right away.
+
+The endpoint returns HTTP status `200` with `{ "ok": true }`.
+
+```bash
+curl --location --request POST 'https://YOUR_APP_ID.collab.tiptap.cloud/api/admin/access-control/clear-key-cache' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
