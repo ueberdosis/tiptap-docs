@@ -83,6 +83,7 @@ Request body:
 - `hiddenAttributes` (`string[]`, optional, default: `[]`): Node attributes excluded from the schema awareness prompt, including their defaults. Use the same list when executing tools or streaming supported tools. `stream-tool` rejects non-empty `hiddenAttributes` for `tiptapEdit`; use `execute-tool` for those edits. See [Hidden attributes](#hidden-attributes).
 - `uniqueId` (`object`, optional): Node ID settings of the Unique ID extension. The system prompt leaves the ID attribute out. See [Unique IDs](#unique-ids).
 - `contentProtectionPolicy` (`object`, optional): Rules for what the AI can read and edit. See [Content protection](/docs/ai/ai-toolkit/agents/content-protection).
+- `reviewOptions` ([`ReviewOptions`](/docs/ai/ai-toolkit/api-reference/review-options), optional): In `trackedChangesAware` mode, the system prompt explains pending deletions, and `protectExistingSuggestions` adds a rule about protected suggestions. Use the same value when executing or streaming tools. See [Keep other users' suggestions](/docs/ai/ai-toolkit/agents/tracked-changes#keep-other-users-suggestions).
 - `tools` (`Record<string, boolean | ToolConfig>`, optional, default: `{}`): Enables, disables, or
   configures tools. Tools are disabled by default.
 - `format` (`'json' | 'shorthand' | 'shorthandV2'`, optional, default: `'json'`): Document format used by tool
@@ -158,6 +159,9 @@ This endpoint can return:
 - `403` with `feature_not_available`: Server AI Toolkit is not enabled for the environment.
 - `403` with `insufficient_permissions`: The JWT does not grant `AI:Toolkit`.
 - `403` with `origin_not_allowed`: The request `Origin` is not allowed for the environment.
+- `403` with `tracked_changes_unsupported_schema`: `reviewOptions.mode` is `trackedChangesAware`, a
+  requested tool isn't a [board tool](#board-tools), and the editor schema doesn't support this
+  mode. The schema needs Tracked Changes and can't have a node or mark named `del` or `ins`.
 - `422` with `validation_failed`: The request body does not match the endpoint schema. The response
   includes `error.issues`, a list of validation issues.
 - `422` with `tool_config_validation_failed`: The tool config provided in the request body is invalid. The response includes `error.data.issues`, a list of validation issues.
@@ -274,8 +278,9 @@ This endpoint can return:
   access to the requested cloud document.
 - `403` with `origin_not_allowed`: The request `Origin` is not allowed for the environment.
 - `403` with `unsupported_tool_format`: The selected tool does not support the requested `format`.
-- `403` with `tracked_changes_unsupported_schema`: `reviewOptions.mode` is `trackedChanges`, but
-  the editor schema does not support tracked changes.
+- `403` with `tracked_changes_unsupported_schema`: `reviewOptions.mode` is `trackedChanges` or
+  `trackedChangesAware`, but the editor schema does not support tracked changes. In
+  `trackedChangesAware` mode, a node or mark named `del` or `ins` also fails.
 - `403` with `thread_schema_not_supported`: The editor schema does not support comments or threads.
 - `403` with `board_schema_not_supported`: A [board tool](#board-tools) got a document or an editor
   schema that isn't a whiteboard it can work on.
@@ -403,7 +408,9 @@ This endpoint can return or emit:
 - `400` with `missing_document_credentials`: The JWT does not include document server credentials.
 - `400` with `invalid_stream_message`: A stream message is not valid JSON, fails schema validation,
   uses an unsupported protocol version, arrives as a binary WebSocket frame, or the HTTP stream ends
-  with an unterminated NDJSON line.
+  with an unterminated NDJSON line. It is also returned when `tiptapEdit` is streamed with
+  `reviewOptions.mode: 'trackedChangesAware'`, or when `protectExistingSuggestions` is set with
+  another mode.
 - `400` with `duplicate_start`: More than one `start` message was sent.
 - `400` with `delta_before_start`: A `delta` message arrived before `start`.
 - `400` with `end_before_start`: An `end` message arrived before `start`.
@@ -419,8 +426,9 @@ This endpoint can return or emit:
 - `403` with `feature_not_available`: Server AI Toolkit is not enabled for the environment.
 - `403` with `insufficient_permissions`: The JWT does not grant `AI:Toolkit`.
 - `403` with `origin_not_allowed`: The request `Origin` is not allowed for the environment.
-- `403` with `tracked_changes_unsupported_schema`: `reviewOptions.mode` is `trackedChanges`, but
-  the editor schema does not support tracked changes.
+- `403` with `tracked_changes_unsupported_schema`: `reviewOptions.mode` is `trackedChanges` or
+  `trackedChangesAware`, but the editor schema does not support tracked changes. In
+  `trackedChangesAware` mode, a node or mark named `del` or `ins` also fails.
 - `403` with `thread_schema_not_supported`: The editor schema does not support comments or threads.
 - `409` with `schema_mismatch`: The document has a node type that isn't in the editor schema and
   `document.onInvalidContent` isn't `'error'`. See
@@ -884,7 +892,7 @@ A board tool that can't run changes nothing. When the model can fix the call, li
 When the request itself can't work, `execute-tool` fails like it does for the other tools:
 
 - `403` with `board_schema_not_supported`: The document or the editor context isn't a whiteboard that the tool can work on, like a board without doc frames for `createDocFrame`.
-- `403` with `tracked_changes_unsupported_schema`: `reviewOptions.mode` is `'trackedChanges'` for a tool that changes the board, but the editor context has no Tracked Changes. `readBoard` doesn't check this.
+- `403` with `tracked_changes_unsupported_schema`: `reviewOptions.mode` is `'trackedChanges'` or `'trackedChangesAware'` for a tool that changes the board, but the editor context has no Tracked Changes. `readBoard` doesn't check this.
 
 ### Board tool config
 
@@ -907,7 +915,7 @@ New shapes go beside the shapes in `near` that are on the board, or else beside 
 
 ### Board suggestions
 
-With `reviewOptions.mode: 'trackedChanges'`, the board tools write their changes as suggestions of [Tracked Changes](/docs/tracked-changes/getting-started/overview):
+With `reviewOptions.mode: 'trackedChanges'` or `'trackedChangesAware'`, the board tools write their changes as suggestions of [Tracked Changes](/docs/tracked-changes/getting-started/overview):
 
 - The shapes that one call adds or deletes share one suggestion, so one `acceptSuggestion` or `rejectSuggestion` reviews them all.
 - Each changed shape and each new text get a suggestion of their own. A later change of a shape that waits for a review of the same user goes into that suggestion.

@@ -118,6 +118,82 @@ After the AI edits the document, the changes appear as tracked changes. Users ca
 
 See the [source code on GitHub](https://github.com/ueberdosis/ai-toolkit-demos).
 
+## Keep other users' suggestions
+
+In `trackedChanges` mode, the AI reads the document with all suggestions applied, and the Server AI Toolkit rebuilds the suggestions after each edit. When the AI edits text next to another user's suggestion, that suggestion can change. Use `trackedChangesAware` mode when users and the AI suggest changes in the same document.
+
+Pass the same `reviewOptions` to `fetch-tools` and to every tool call:
+
+```ts
+const reviewOptions = {
+  mode: 'trackedChangesAware',
+  trackedChangesOptions: {
+    userId: 'ai-assistant',
+  },
+}
+
+const tools = await fetch(`${apiBaseUrl}/v4/ai/toolkit/fetch-tools`, {
+  method: 'POST',
+  headers: await getAuthHeaders(),
+  body: JSON.stringify({
+    editorContext,
+    tools: { tiptapRead: true, tiptapEdit: true },
+    format: 'shorthandV2',
+    reviewOptions,
+  }),
+})
+
+const result = await fetch(`${apiBaseUrl}/v4/ai/toolkit/execute-tool`, {
+  method: 'POST',
+  headers: await getAuthHeaders('your-document-id'),
+  body: JSON.stringify({
+    editorContext,
+    document: { type: 'cloud', id: 'your-document-id' },
+    tool: { name: 'tiptapEdit', input: toolCallInput },
+    format: 'shorthandV2',
+    reviewOptions,
+  }),
+})
+```
+
+In this mode:
+
+- **Reads.** The AI sees other users' pending deletions and who made them. In Tiptap Shorthand V2, a deletion reads as `<del by="Alice">quick</del>`. Pending insertions and other suggestions read as their current text.
+- **Edits.** The AI edits the document as if all suggestions were accepted. The Server AI Toolkit compares the change word by word and writes it as suggestions of the AI on top of the stored document. Other users' suggestions keep their ID, type, author and content.
+- **Failed edits.** If the Server AI Toolkit can't write an edit without changing another user's suggestion, the operation fails and the document stays unchanged. The tool output tells the AI what to do instead. Return the output to the AI as usual.
+- **Prompt.** `fetch-tools` adds rules about pending deletions to the system prompt. The AI is told not to type deleted text again, and to ask the user to reject a deletion when the user wants the text back.
+- **Tools.** Every tool supports this mode. `stream-tool` rejects the mode for `tiptapEdit`, so use `execute-tool` for those edits.
+- **Schema.** The editor schema needs the Tracked Changes extension. A schema with a node or mark named `del` or `ins` can't use this mode.
+
+### Protect other users' suggestions
+
+Set `protectExistingSuggestions` to refuse every AI edit that changes another user's suggestion:
+
+```ts
+const reviewOptions = {
+  mode: 'trackedChangesAware',
+  trackedChangesOptions: {
+    userId: 'ai-assistant',
+    protectExistingSuggestions: true,
+  },
+}
+```
+
+- **Refused edits.** An edit that changes the text, formatting or blocks of another user's suggestion fails with `content_protected`. A new comment on that text fails too. The document stays unchanged.
+- **Allowed edits.** The AI can edit its own suggestions, the ones whose author is `userId`. It can also edit the text around other users' suggestions.
+- **Error message.** The error names the protected text and its author, so the AI can write the edit again around that text. For example: `Not applied: this change would edit other users' pending suggestions. Keep this text exactly as it is and change only the text around it: "brown " (suggested by Alice).`
+- **Tools.** In `tiptapEdit` and `proofread`, the other operations of the call still apply. In `tiptapQuery`, the call stops at the refused operation. `replaceDocument` and `createDocument` change nothing. `editThreads` creates no thread.
+- **Content protection.** A [content protection](/docs/ai/ai-toolkit/agents/content-protection) policy can't allow these edits.
+- **Other modes.** The option works only with `mode: 'trackedChangesAware'`. Another mode fails with `422` and `validation_failed`.
+
+### Limitations
+
+- A split or join of blocks is written as a block replacement. Text of another user's insertion that moves into the new block becomes the AI's text.
+- `replaceDocument` writes a block that moved more than 8 places as a deletion and an insertion.
+- The AI can still type deleted text again. The result is a new AI insertion next to the other user's deletion.
+- With `protectExistingSuggestions`, a word typed right before another user's insertion can be refused when it starts with the same letters, like "big" before "brown".
+- Some edits fail instead of being written, such as a block change right before a pending paragraph split.
+
 ## Add comments with tracked changes
 
 <CodeDemo
