@@ -2,6 +2,8 @@
 export type FeatureCatalogData = {
   /** Plan filters in source order: `value` for the URL and the cards, `label` for the button. */
   plans: { value: string; label: string }[];
+  /** Industry filters: `value` for the URL, `label` for the option, `features` by entry `name`. */
+  industries: { value: string; label: string; features: string[] }[];
   /** Groups in page order. */
   groups: { id: string; title: string }[];
   /** Entries in page order, grouped by `group`. */

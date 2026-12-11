@@ -13,20 +13,30 @@ import {
   useRef,
   useState,
 } from 'react';
+import { FilterSelect, type FilterSelectOption } from '@/components/filter-select';
 import { cn } from '@/lib/cn';
 
 /** Records whether the item with `id` is visible. `visible: null` removes it. */
 type Report = (id: string, visible: boolean | null) => void;
 
+/** Selected values per facet `param`. A facet without selected values is left out. */
+type FacetSelection = Record<string, string[]>;
+
 type FilterState = {
   /** The selected filter value, or null for all. */
   selected: string | null;
+  facets: FacetSelection;
   /** Lower-case search text, empty for none. */
   query: string;
   report: Report;
 };
 
-const FilterContext = createContext<FilterState>({ selected: null, query: '', report: () => {} });
+const FilterContext = createContext<FilterState>({
+  selected: null,
+  facets: {},
+  query: '',
+  report: () => {},
+});
 
 /** Report of the nearest `CardFilterGroup`. */
 const GroupContext = createContext<Report>(() => {});
@@ -46,8 +56,9 @@ function useVisibility() {
       return next;
     });
   }, []);
-  const anyVisible = items.size === 0 || [...items.values()].some(Boolean);
-  return { report, anyVisible };
+  const visibleCount = [...items.values()].filter(Boolean).length;
+  const anyVisible = items.size === 0 || visibleCount > 0;
+  return { report, anyVisible, visibleCount, total: items.size };
 }
 
 /** Sets or removes `key` in the URL query, without a new history entry or scrolling. */
@@ -61,9 +72,23 @@ function writeParam(key: string, value: string | null) {
 /** A filter button. A string is its own label and value. */
 export type CardFilterOption = string | { value: string; label: string };
 
+/** A dropdown filter where readers pick several values. */
+export type CardFilterFacet = {
+  /** URL query key, also the key in `CardFilterItem`'s `facets`. Values are comma-separated. */
+  param: string;
+  /** Name on the dropdown, for example "Plan". */
+  label: string;
+  options: FilterSelectOption[];
+};
+
 export type CardFilterProps = {
   /** Filters, one button each, after "All". Empty for no buttons, not even "All". */
-  filters: CardFilterOption[];
+  filters?: CardFilterOption[];
+  /**
+   * Dropdown filters. With facets, the filter bar sticks while scrolling and shows a count and a
+   * reset button. An item shows when it matches every facet with a selection.
+   */
+  facets?: CardFilterFacet[];
   /** URL query key of the selected filter. Use a different key for each filter on a page. */
   param?: string;
   /** Shows a search field before the buttons. */
@@ -73,12 +98,18 @@ export type CardFilterProps = {
   children?: ReactNode;
 };
 
+// Stable defaults, since the URL is read again whenever these props change.
+const noFilters: CardFilterOption[] = [];
+const noFacets: CardFilterFacet[] = [];
+
 /**
- * Row of filter buttons above `children`. Shows only the `CardFilterItem`s that match the selected
- * filter and the search text. Keeps both in the URL query.
+ * Filter bar above `children`: a search field, buttons or dropdowns. Shows only the
+ * `CardFilterItem`s that match the selected filters and the search text. Keeps them in the URL
+ * query.
  */
 export function CardFilterRoot({
-  filters,
+  filters = noFilters,
+  facets = noFacets,
   param = 'filter',
   search = false,
   empty,
@@ -99,19 +130,26 @@ export function CardFilterRoot({
     [filters],
   );
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedFacets, setSelectedFacets] = useState<FacetSelection>({});
   const [text, setText] = useState('');
-  const { report, anyVisible } = useVisibility();
+  const { report, anyVisible, visibleCount, total } = useVisibility();
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const urlValue = query.get(param);
     setSelected(options.find((option) => option.urlValue === urlValue)?.value ?? null);
+    setSelectedFacets(readFacets(query, facets));
     if (search) setText(query.get(searchParam) ?? '');
-  }, [options, param, search, searchParam]);
+  }, [options, facets, param, search, searchParam]);
 
   const select = (value: string | null) => {
     setSelected(value);
     writeParam(param, options.find((option) => option.value === value)?.urlValue ?? null);
+  };
+
+  const selectFacet = (facetParam: string, values: string[]) => {
+    setSelectedFacets((current) => ({ ...current, [facetParam]: values }));
+    writeParam(facetParam, values.join(','));
   };
 
   const changeText = (value: string) => {
@@ -119,20 +157,49 @@ export function CardFilterRoot({
     writeParam(searchParam, value);
   };
 
+  const isFiltered =
+    text !== '' || Object.values(selectedFacets).some((values) => values.length > 0);
+
+  const reset = () => {
+    changeText('');
+    for (const facet of facets) selectFacet(facet.param, []);
+  };
+
   const buttons: { label: string; value: string | null }[] = [
     { label: 'All', value: null },
     ...options,
   ];
   const state = useMemo(
-    () => ({ selected, query: search ? text.trim().toLowerCase() : '', report }),
-    [selected, search, text, report],
+    () => ({
+      selected,
+      facets: selectedFacets,
+      query: search ? text.trim().toLowerCase() : '',
+      report,
+    }),
+    [selected, selectedFacets, search, text, report],
   );
+  const hasFacets = facets.length > 0;
 
   return (
     <FilterContext value={state}>
-      <div className="not-prose my-6 flex flex-wrap items-center gap-2">
+      <search
+        aria-label="Filter"
+        className={cn(
+          'not-prose my-6 flex flex-wrap items-center gap-2',
+          // Sticks below Fumadocs' header, so readers can change the filters anywhere in a long
+          // list. Spacious sets `--fd-docs-row-3` (header and table of contents bar) only below
+          // `md`. From `md` the page panel scrolls, and its top padding already clears the header.
+          hasFacets &&
+            'sticky top-(--fd-docs-row-3) z-10 -mx-4 border-b bg-fd-card/90 px-4 py-2 backdrop-blur-sm md:top-0',
+        )}
+      >
         {search && (
-          <div className="flex h-9 w-full items-center gap-2 rounded-lg border bg-fd-secondary/50 ps-2.5 pe-1 text-sm text-fd-muted-foreground transition-colors focus-within:ring-2 focus-within:ring-fd-ring sm:w-64">
+          <div
+            className={cn(
+              'flex h-9 items-center gap-2 rounded-lg border bg-fd-secondary/50 ps-2.5 pe-1 text-sm text-fd-muted-foreground transition-colors focus-within:ring-2 focus-within:ring-fd-ring sm:w-64',
+              hasFacets ? 'min-w-0 flex-1 sm:flex-none' : 'w-full',
+            )}
+          >
             <SearchIcon className="size-4 shrink-0" aria-hidden />
             <input
               type="search"
@@ -175,22 +242,68 @@ export function CardFilterRoot({
             ))}
           </div>
         )}
-        {empty && !anyVisible && <p className="w-full text-sm text-fd-muted-foreground">{empty}</p>}
-      </div>
+        {hasFacets && (
+          <>
+            {/* On phones, search and count share the first row and the dropdowns go below. */}
+            <div className="flex flex-wrap gap-2 max-sm:order-last">
+              {facets.map((facet) => (
+                <FilterSelect
+                  key={facet.param}
+                  label={facet.label}
+                  options={facet.options}
+                  values={selectedFacets[facet.param] ?? []}
+                  onChange={(values) => selectFacet(facet.param, values)}
+                />
+              ))}
+            </div>
+            <div className="ms-auto flex items-center gap-2 text-sm text-fd-muted-foreground">
+              <span aria-live="polite">
+                {visibleCount} of {total}
+              </span>
+              {isFiltered && (
+                <button
+                  type="button"
+                  onClick={reset}
+                  className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        {empty && !anyVisible && (
+          <p className="order-last w-full text-sm text-fd-muted-foreground">{empty}</p>
+        )}
+      </search>
       {children}
     </FilterContext>
   );
 }
 
+/** Reads each facet's selected values from the URL query, keeping only known option values. */
+function readFacets(query: URLSearchParams, facets: CardFilterFacet[]): FacetSelection {
+  return Object.fromEntries(
+    facets.map(({ param, options }) => [
+      param,
+      (query.get(param) ?? '')
+        .split(',')
+        .filter((value) => options.some((option) => option.value === value)),
+    ]),
+  );
+}
+
 export type CardFilterItemProps = {
-  /** One filter value or several. */
-  filter: string | string[];
+  /** One filter value or several, for the buttons. */
+  filter?: string | string[];
+  /** Values per facet `param`, for the dropdowns. A missing facet matches no selection. */
+  facets?: Record<string, string[]>;
   children?: ReactNode;
 };
 
-/** Shows `children` when they match the selected filter and contain the search text. */
-export function CardFilterItem({ filter, children }: CardFilterItemProps) {
-  const { selected, query, report } = use(FilterContext);
+/** Shows `children` when they match the selected filters and contain the search text. */
+export function CardFilterItem({ filter = [], facets = {}, children }: CardFilterItemProps) {
+  const { selected, facets: selectedFacets, query, report } = use(FilterContext);
   const reportGroup = use(GroupContext);
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -201,8 +314,14 @@ export function CardFilterItem({ filter, children }: CardFilterItemProps) {
   }, []);
 
   const filters = Array.isArray(filter) ? filter : [filter];
+  const matchesFacets = Object.entries(selectedFacets).every(
+    ([param, values]) =>
+      values.length === 0 || (facets[param] ?? []).some((value) => values.includes(value)),
+  );
   const visible =
-    (selected === null || filters.includes(selected)) && (query === '' || text.includes(query));
+    (selected === null || filters.includes(selected)) &&
+    matchesFacets &&
+    (query === '' || text.includes(query));
 
   useEffect(() => {
     report(id, visible);
