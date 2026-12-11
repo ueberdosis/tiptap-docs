@@ -424,6 +424,13 @@ const featureIcons = (entries: FeatureEntry[]) =>
   [...new Set(entries.map(({ icon }) => icon))].sort();
 
 /**
+ * Grid of the full catalog: 1 column on phones, 2 on tablets, 3 on desktops. Sizes are read from
+ * the page panel (`#nd-page-panel` is a container). Cards drop their own full-width rule, which
+ * reads the narrower `Cards` container and would keep tablets at 1 column.
+ */
+const featureCatalogGrid = 'grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-3 [&_[data-card]]:col-auto';
+
+/**
  * Every entry of `feature-catalog.json`: a `CardFilter` with search and dropdowns for plan, status
  * and industry, and one group per catalog group with an `h2`.
  */
@@ -441,7 +448,7 @@ const featureCatalogAll: Catalog = {
         '',
         `## ${escapeText(group.title)} [#${group.id}]`,
         '',
-        '<Cards>',
+        `<Cards className="${featureCatalogGrid}">`,
       );
       for (const entry of featureCatalog.entries.filter((item) => item.group === group.id)) {
         lines.push(
