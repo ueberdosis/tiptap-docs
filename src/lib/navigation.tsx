@@ -93,7 +93,16 @@ function toNode(entry: NavigationEntry, entryName: EntryName): PageTree.Node {
 function toNodes(entries: NavigationEntry[], entryName: EntryName): PageTree.Node[] {
   return entries.flatMap((entry): PageTree.Node[] => {
     if (entry.type === 'link') return [toNode(entry, entryName)];
-    const separator: PageTree.Node[] = entry.divider ? [{ type: 'separator' }] : [];
+    // Fumadocs draws an unnamed separator as space only, so the name carries a visible line.
+    // Its margins are mt-6 and mb-1.5, so the line moves up by half the difference to sit centered.
+    const separator: PageTree.Node[] = entry.divider
+      ? [
+          {
+            type: 'separator',
+            name: <span aria-hidden className="h-px flex-1 -translate-y-2.25 bg-fd-border" />,
+          },
+        ]
+      : [];
     if (!entry.collapsible) {
       return [
         ...separator,
