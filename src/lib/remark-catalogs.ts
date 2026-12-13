@@ -378,6 +378,9 @@ const checkFeatureCatalog = ({ options, fail }: BuildContext) => {
       if (!names.has(name)) fail(`industry "${industry.value}" lists an unknown entry "${name}"`);
     }
   }
+  for (const name of nodeKits) {
+    if (!names.has(name)) fail(`node kit "${name}" is not a catalog entry`);
+  }
 };
 
 /** An entry without a status label is stable. */
@@ -389,20 +392,24 @@ const featureStatus = (entry: FeatureEntry) => {
   return label ? { value: label.toLowerCase(), label } : stable;
 };
 
-/** Kinds of features, in filter order. */
+/** Schema types developers filter by. Other entries have no type. */
 const featureTypes = [
   { value: 'node', label: 'Node' },
   { value: 'mark', label: 'Mark' },
-  { value: 'functionality', label: 'Functionality' },
-  { value: 'product', label: 'Product' },
 ];
 
+/** Kits that only bring nodes, so they count as nodes although their page is under `functionality`. */
+const nodeKits = new Set(['List kit', 'Table kit']);
+
 /**
- * The kind of an entry, read from its URL: an extension page under `nodes`, `marks` or
- * `functionality`, or else a product with its own docs section, such as Comments or Conversion.
+ * The types of an entry: `node` or `mark` for an extension page under `nodes` or `marks`, `node`
+ * for a kit of nodes, none for everything else.
  */
-const featureType = (entry: FeatureEntry) =>
-  entry.url.match(/\/editor\/extensions\/(node|mark|functionality)s?\//)?.[1] ?? 'product';
+const featureType = (entry: FeatureEntry) => {
+  if (nodeKits.has(entry.name)) return ['node'];
+  const type = entry.url.match(/\/editor\/extensions\/(node|mark)s\//)?.[1];
+  return type ? [type] : [];
+};
 
 /** The dropdown filters of the catalog: plan, status, industry and type. */
 const featureFacets = () => {
@@ -428,7 +435,7 @@ const entryFacets = (entry: FeatureEntry) => ({
   industry: featureCatalog.industries
     .filter(({ features }) => features.includes(entry.name))
     .map(({ value }) => value),
-  type: [featureType(entry)],
+  type: featureType(entry),
 });
 
 const featureCard = (entry: FeatureEntry) =>
