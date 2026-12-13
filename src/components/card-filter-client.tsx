@@ -98,6 +98,52 @@ export type CardFilterProps = {
   children?: ReactNode;
 };
 
+/**
+ * The filter bar with dropdowns. It sticks below Fumadocs' header, so readers can change the
+ * filters anywhere in a long list, and takes the page background. Spacious sets `--fd-docs-row-3`
+ * (header and table of contents bar) only below `md`. From `md` the page panel scrolls, its top
+ * padding clears the header, and the header fades to transparent. So while stuck, the bar fills
+ * the space behind the header, and cards fade out under the bar instead of being cut.
+ */
+const stickyBar = cn(
+  'sticky top-(--fd-docs-row-3) z-5 -mx-4 mb-6 bg-fd-background px-4 py-2 md:top-0',
+  'data-stuck:after:pointer-events-none data-stuck:after:absolute data-stuck:after:inset-x-0 data-stuck:after:top-full data-stuck:after:h-6 data-stuck:after:bg-linear-to-b data-stuck:after:from-fd-background data-stuck:after:to-transparent',
+  'md:data-stuck:before:pointer-events-none md:data-stuck:before:absolute md:data-stuck:before:inset-x-0 md:data-stuck:before:bottom-full md:data-stuck:before:h-(--fd-header-height) md:data-stuck:before:bg-fd-background',
+);
+
+/** Headings below the sticky bar stay visible when readers jump to them. */
+const belowStickyBar =
+  'contents [&_h2]:scroll-mt-[calc(var(--fd-docs-row-3)+11rem)] md:[&_h2]:scroll-mt-36';
+
+/**
+ * Whether the bar is stuck: it no longer sits right below the sentinel placed before it. Listens
+ * in the capture phase, since from `md` the page panel scrolls instead of the window.
+ */
+function useStuck(enabled: boolean) {
+  const sentinel = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  const [stuck, setStuck] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const update = () => {
+      if (!sentinel.current || !bar.current) return;
+      const gap =
+        bar.current.getBoundingClientRect().top - sentinel.current.getBoundingClientRect().bottom;
+      setStuck(gap > 1);
+    };
+    update();
+    document.addEventListener('scroll', update, { capture: true, passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      document.removeEventListener('scroll', update, { capture: true });
+      window.removeEventListener('resize', update);
+    };
+  }, [enabled]);
+
+  return { sentinel, bar, stuck };
+}
+
 // Stable defaults, since the URL is read again whenever these props change.
 const noFilters: CardFilterOption[] = [];
 const noFacets: CardFilterFacet[] = [];
@@ -179,18 +225,18 @@ export function CardFilterRoot({
     [selected, selectedFacets, search, text, report],
   );
   const hasFacets = facets.length > 0;
+  const { sentinel, bar, stuck } = useStuck(hasFacets);
 
   return (
     <FilterContext value={state}>
+      {hasFacets && <div ref={sentinel} aria-hidden className="h-6" />}
       <search
+        ref={bar}
         aria-label="Filter"
+        data-stuck={stuck || undefined}
         className={cn(
-          'not-prose my-6 flex flex-wrap items-center gap-2',
-          // Sticks below Fumadocs' header, so readers can change the filters anywhere in a long
-          // list. Spacious sets `--fd-docs-row-3` (header and table of contents bar) only below
-          // `md`. From `md` the page panel scrolls, and its top padding already clears the header.
-          hasFacets &&
-            'sticky top-(--fd-docs-row-3) z-10 -mx-4 border-b bg-fd-card/90 px-4 py-2 backdrop-blur-sm md:top-0',
+          'not-prose flex flex-wrap items-center gap-2',
+          hasFacets ? stickyBar : 'my-6',
         )}
       >
         {search && (
@@ -276,7 +322,7 @@ export function CardFilterRoot({
           <p className="order-last w-full text-sm text-fd-muted-foreground">{empty}</p>
         )}
       </search>
-      {children}
+      {hasFacets ? <div className={belowStickyBar}>{children}</div> : children}
     </FilterContext>
   );
 }
