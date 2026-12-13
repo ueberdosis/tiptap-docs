@@ -389,7 +389,22 @@ const featureStatus = (entry: FeatureEntry) => {
   return label ? { value: label.toLowerCase(), label } : stable;
 };
 
-/** The dropdown filters of the catalog: plan, status and industry. */
+/** Kinds of features, in filter order. */
+const featureTypes = [
+  { value: 'node', label: 'Node' },
+  { value: 'mark', label: 'Mark' },
+  { value: 'functionality', label: 'Functionality' },
+  { value: 'product', label: 'Product' },
+];
+
+/**
+ * The kind of an entry, read from its URL: an extension page under `nodes`, `marks` or
+ * `functionality`, or else a product with its own docs section, such as Comments or Conversion.
+ */
+const featureType = (entry: FeatureEntry) =>
+  entry.url.match(/\/editor\/extensions\/(node|mark|functionality)s?\//)?.[1] ?? 'product';
+
+/** The dropdown filters of the catalog: plan, status, industry and type. */
 const featureFacets = () => {
   const statuses = new Map(
     [stable, ...featureCatalog.entries.map(featureStatus)].map((status) => [status.value, status]),
@@ -402,6 +417,7 @@ const featureFacets = () => {
       label: 'Industry',
       options: featureCatalog.industries.map(({ value, label }) => ({ value, label })),
     },
+    { param: 'type', label: 'Type', options: featureTypes },
   ];
 };
 
@@ -412,6 +428,7 @@ const entryFacets = (entry: FeatureEntry) => ({
   industry: featureCatalog.industries
     .filter(({ features }) => features.includes(entry.name))
     .map(({ value }) => value),
+  type: [featureType(entry)],
 });
 
 const featureCard = (entry: FeatureEntry) =>
