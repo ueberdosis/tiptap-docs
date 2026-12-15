@@ -29,7 +29,14 @@ import {
 } from 'react';
 import { cn } from '@/lib/cn';
 import { useDemoBaseUrl } from '@/lib/demo-urls';
-import { ControlButton, ControlLink, Divider, Segmented } from './controls';
+import {
+  ControlButton,
+  ControlLink,
+  ControlMenu,
+  ControlMenuItem,
+  Divider,
+  Segmented,
+} from './controls';
 import { DemoCode } from './demo-code';
 import {
   type DemoBridgeEvent,
@@ -427,22 +434,6 @@ export function DemoViewer({
           </Segmented>
         ) : null}
         <div className="flex items-center gap-0.5">
-          <ControlButton label="Reset" tooltip="Reload the demo" onClick={reset}>
-            <RotateCcwIcon />
-          </ControlButton>
-          {!src ? (
-            <ControlButton
-              label={linkCopied ? 'Copied' : 'Copy link'}
-              tooltip="Copy a link to the demo as shown"
-              onClick={copyLink}
-              aria-live="polite"
-            >
-              {linkCopied ? <CheckIcon /> : <LinkIcon />}
-              {linkCopied ? <span>Copied</span> : null}
-            </ControlButton>
-          ) : null}
-          {/* The icon actions, then the ones that open the demo elsewhere. */}
-          <Divider />
           {inExpanded || !hasExpand ? null : (
             <ControlButton
               label="Expand"
@@ -464,6 +455,18 @@ export function DemoViewer({
             <ExternalLinkIcon />
             <span className="max-sm:hidden">New tab</span>
           </ControlLink>
+          <ControlMenu label="More">
+            <ControlMenuItem onClick={reset}>
+              <RotateCcwIcon />
+              Reset demo
+            </ControlMenuItem>
+            {!src ? (
+              <ControlMenuItem keepsOpen onClick={copyLink}>
+                {linkCopied ? <CheckIcon /> : <LinkIcon />}
+                {linkCopied ? 'Copied' : 'Copy link'}
+              </ControlMenuItem>
+            ) : null}
+          </ControlMenu>
           {inExpanded ? (
             <>
               <Divider />
@@ -522,7 +525,7 @@ export function DemoViewer({
           className={
             view === 'code'
               ? 'pointer-events-none absolute inset-x-0 top-0 opacity-0'
-              : 'relative overflow-hidden rounded-xl border bg-white'
+              : 'relative overflow-hidden rounded-xl border bg-white shadow-md'
           }
         >
           <div
