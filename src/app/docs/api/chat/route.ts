@@ -13,7 +13,7 @@ import { z } from 'zod';
 import type { ChatUIMessage, SearchTool } from '@/components/ai/search';
 import { isAIChatEnabled } from '@/lib/ai-chat';
 import { pageMetaDescription } from '@/lib/page-meta';
-import { source, v2Source } from '@/lib/source';
+import { source, v2Source, v4Source } from '@/lib/source';
 import { type VersionName, versions } from '@/lib/versions';
 
 interface CustomDocument extends DocumentData {
@@ -25,10 +25,11 @@ interface CustomDocument extends DocumentData {
 /** One search index per docs version. */
 const searchServers: Record<VersionName, Promise<Document<CustomDocument>>> = {
   latest: createSearchServer(source),
+  v4: createSearchServer(v4Source),
   v2: createSearchServer(v2Source),
 };
 
-async function createSearchServer(docs: typeof source | typeof v2Source) {
+async function createSearchServer(docs: typeof source | typeof v2Source | typeof v4Source) {
   const search = new Document<CustomDocument>({
     document: {
       id: 'url',
@@ -90,7 +91,7 @@ export async function POST(req: Request) {
   }
   const reqJson = await req.json();
   const version: unknown = reqJson.version;
-  if (version !== 'latest' && version !== 'v2') {
+  if (version !== 'latest' && version !== 'v4' && version !== 'v2') {
     return Response.json({ error: 'Unknown docs version' }, { status: 400 });
   }
 

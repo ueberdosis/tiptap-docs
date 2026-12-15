@@ -6,10 +6,11 @@ The Tiptap documentation, built with Fumadocs. Served at tiptap.dev/docs.
 
 | Version | Folder         | URL        | What may change                       |
 | ------- | -------------- | ---------- | ------------------------------------- |
+| v4      | `content/v4`   | `/docs/v4` | Next version docs                     |
 | Latest  | `content/docs` | `/docs`    | Anything                              |
 | v2      | `content/v2`   | `/docs/v2` | Only fixes of wrong or broken content |
 
-New content goes to latest only.
+New content goes to latest, or to v4 for the next version.
 
 ### Labels
 

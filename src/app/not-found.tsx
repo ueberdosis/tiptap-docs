@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn';
 import { baseOptions } from '@/lib/layout.shared';
 import { getSidebarTabs } from '@/lib/navigation';
 import { docsRoute } from '@/lib/shared';
-import { getSharedPagePaths } from '@/lib/source';
+import { getVersionPagePaths } from '@/lib/source';
 
 export const metadata: Metadata = {
   title: 'Not found | Tiptap Documentation',
@@ -20,7 +20,7 @@ export default function NotFound() {
     <DocsLayout
       sidebarTabs={getSidebarTabs('latest')}
       version="latest"
-      sharedPaths={getSharedPagePaths()}
+      pagePaths={getVersionPagePaths()}
       aiChatEnabled={isAIChatEnabled()}
       {...baseOptions(docsRoute)}
     >

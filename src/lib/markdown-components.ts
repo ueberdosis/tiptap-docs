@@ -91,6 +91,7 @@ function CodeDemo({
 
 const codeDemos: Record<VersionName, (props: CodeDemoProps) => Promise<string>> = {
   latest: (props) => CodeDemo({ ...props, version: 'latest' }),
+  v4: (props) => CodeDemo({ ...props, version: 'v4' }),
   v2: (props) => CodeDemo({ ...props, version: 'v2' }),
 };
 

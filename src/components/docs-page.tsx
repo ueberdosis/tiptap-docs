@@ -22,15 +22,16 @@ import type { EnterpriseCardData } from '@/lib/remark-enterprise-cards';
 import {
   docsImageRoute,
   docsV2ImageRoute,
+  docsV4ImageRoute,
   getPageImageUrl,
   getPageMarkdownUrl,
   gitConfig,
   ogImageSize,
   siteUrl,
 } from '@/lib/shared';
-import { type DocsSource, source as latestSource } from '@/lib/source';
+import type { DocsSource } from '@/lib/source';
 import { getBreadcrumbJsonLd, getTechArticleJsonLd } from '@/lib/structured-data';
-import { versionTitle } from '@/lib/versions';
+import { type VersionName, versionTitle } from '@/lib/versions';
 
 // GFM as in the page body, so a bare URL in the intro becomes a link there too
 const { MarkdownServer } = createMarkdownRenderer({ remarkPlugins: [remarkGfm] });
@@ -41,13 +42,21 @@ const pageAction = 'h-5.5 py-0 px-2 text-sm';
 
 type DocsPageProps = {
   source: DocsSource;
+  /** The version of the pages. */
+  version: VersionName;
   /** Folder of the pages, for example `content/docs`. */
   contentDir: string;
   slug?: string[];
 };
 
+const imageRoutes: Record<VersionName, string> = {
+  latest: docsImageRoute,
+  v4: docsV4ImageRoute,
+  v2: docsV2ImageRoute,
+};
+
 /** Page template for one docs version. */
-export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
+export function DocsPageContent({ source, version, contentDir, slug }: DocsPageProps) {
   const page = source.getPage(slug);
   if (!page) notFound();
 
@@ -57,7 +66,6 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
   // Markdown of the page's `<Intro>` block, exported by `remarkIntro`. The body renders nothing for it.
   const intro = page.data._exports.intro as string | undefined;
   const markdownUrl = getPageMarkdownUrl(page).url;
-  const version = source === latestSource ? 'latest' : 'v2';
   const structuredPage = { ...page.data, url: page.url };
 
   return (
@@ -138,14 +146,17 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
 }
 
 /** Page metadata for one docs version. */
-export function getDocsMetadata(source: DocsSource, slug?: string[]): Metadata {
+export function getDocsMetadata(
+  source: DocsSource,
+  version: VersionName,
+  slug?: string[],
+): Metadata {
   const page = source.getPage(slug);
   if (!page) notFound();
 
-  const isLatest = source === latestSource;
-  const version = isLatest ? 'latest' : 'v2';
+  const isLatest = version === 'latest';
   const url = siteUrl + page.url;
-  const image = siteUrl + getPageImageUrl(page, isLatest ? docsImageRoute : docsV2ImageRoute).url;
+  const image = siteUrl + getPageImageUrl(page, imageRoutes[version]).url;
   const title = pageMetaTitle(page.data);
   const description = pageMetaDescription(page.data);
   // `<title>` gets the version suffix from the version layout's title template.

@@ -10,7 +10,8 @@ import { remarkEnterpriseCards } from './remark-enterprise-cards';
 import { remarkIntro } from './remark-intro';
 import { filterMarkdownElement, remarkMarkdownExpressions } from './remark-markdown-output';
 import { remarkStepsList } from './remark-steps-list';
-import { docsRoute, docsV2Route } from './shared';
+import { docsRoute, docsV2Route, docsV4Route } from './shared';
+import type { VersionName } from './versions';
 
 const mdxOptions = (catalogs: RemarkCatalogsOptions) =>
   applyMdxPreset({
@@ -115,9 +116,35 @@ export const source = loader({
   plugins: [lucideIconsPlugin()],
 });
 
+const v4Docs = defineDocs({
+  dir: 'content/v4',
+  docs: {
+    files: ['**/*.mdx', '!**/_shared/**'],
+    schema: docsPageSchema,
+    mdxOptions: mdxOptions({ dir: 'content/v4', baseUrl: docsV4Route }),
+    postprocess: {
+      includeProcessedMarkdown: {
+        output: 'function',
+        headingIds: false,
+        filterElement: filterMarkdownElement,
+      },
+      valueToExport: ['enterpriseCards', 'intro'],
+    },
+  },
+  meta: {
+    schema: metaSchema,
+  },
+});
+
 export const v2Source = loader({
   baseUrl: docsV2Route,
   source: v2Docs.toFumadocsSource(),
+  plugins: [lucideIconsPlugin()],
+});
+
+export const v4Source = loader({
+  baseUrl: docsV4Route,
+  source: v4Docs.toFumadocsSource(),
   plugins: [lucideIconsPlugin()],
 });
 
@@ -128,12 +155,26 @@ export function isPackageChangelog(page: { path: string }): boolean {
   return changelogPaths.has(page.path);
 }
 
-/** Page paths (slugs joined by `/`) that both versions have. The home page is left out. */
-export function getSharedPagePaths(): string[] {
-  const v2Paths = new Set(v2Source.getPages().map((page) => page.slugs.join('/')));
-  return source
+/** Page paths (slugs joined by `/`) of one version. The home page is left out. */
+export function getPagePaths(docs: DocsSource): string[] {
+  return docs
     .getPages()
     .map((page) => page.slugs.join('/'))
-    .filter((path) => path !== '' && v2Paths.has(path))
+    .filter((path) => path !== '')
     .sort();
+}
+
+/** Page paths of each version, for the version switcher. */
+export function getVersionPagePaths(): Record<VersionName, string[]> {
+  return {
+    latest: getPagePaths(source),
+    v4: getPagePaths(v4Source),
+    v2: getPagePaths(v2Source),
+  };
+}
+
+/** Page paths (slugs joined by `/`) that latest and v2 have. The home page is left out. */
+export function getSharedPagePaths(): string[] {
+  const v2Paths = new Set(getPagePaths(v2Source));
+  return getPagePaths(source).filter((path) => v2Paths.has(path));
 }

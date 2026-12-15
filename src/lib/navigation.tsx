@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { SidebarLabel } from '@/components/page-tags';
 import latest from './navigation/latest.json';
 import v2 from './navigation/v2.json';
+import v4 from './navigation/v4.json';
+import type { VersionName } from './versions';
 
 /** One sidebar entry. A group only appears at the top level of a tab. */
 export type NavigationEntry = {
@@ -114,8 +116,8 @@ function toNodes(entries: NavigationEntry[], entryName: EntryName): PageTree.Nod
   });
 }
 
-const navigations: Record<'latest' | 'v2', Navigation> = { latest, v2 } as Record<
-  'latest' | 'v2',
+const navigations: Record<VersionName, Navigation> = { latest, v4, v2 } as Record<
+  VersionName,
   Navigation
 >;
 
@@ -149,7 +151,7 @@ function withChildren(
   });
 }
 
-function versionTabs(version: 'latest' | 'v2'): NavigationTab[] {
+function versionTabs(version: VersionName): NavigationTab[] {
   const tabs = navigations[version].tabs;
   if (version !== 'latest') return tabs;
   const children = changelogEntries();
@@ -159,7 +161,7 @@ function versionTabs(version: 'latest' | 'v2'): NavigationTab[] {
   }));
 }
 
-function buildTabs(version: 'latest' | 'v2', entryName: EntryName): SidebarTab[] {
+function buildTabs(version: VersionName, entryName: EntryName): SidebarTab[] {
   return versionTabs(version).map((tab, index) => ({
     title: tab.title,
     url: tab.url,
@@ -173,11 +175,11 @@ function buildTabs(version: 'latest' | 'v2', entryName: EntryName): SidebarTab[]
 }
 
 /** The sidebar tabs of a version, each with its page tree. Names show the entry labels. */
-export function getSidebarTabs(version: 'latest' | 'v2'): SidebarTab[] {
+export function getSidebarTabs(version: VersionName): SidebarTab[] {
   return buildTabs(version, entryLabel);
 }
 
 /** The sidebar tabs of a version, each with its page tree. Every name is the plain entry title. */
-export function getPlainSidebarTabs(version: 'latest' | 'v2'): SidebarTab[] {
+export function getPlainSidebarTabs(version: VersionName): SidebarTab[] {
   return buildTabs(version, (entry) => entry.title);
 }

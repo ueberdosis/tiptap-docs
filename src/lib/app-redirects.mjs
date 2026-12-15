@@ -4,12 +4,13 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { docsRoute, docsV2Route, siteUrl } from './shared.ts';
+import { docsRoute, docsV2Route, docsV4Route, siteUrl } from './shared.ts';
 
 /** @typedef {{ source: string; destination: string; permanent: boolean }} Redirect */
 
 export const redirectVersions = [
   { name: 'latest', route: docsRoute, dir: 'content/docs' },
+  { name: 'v4', route: docsV4Route, dir: 'content/v4' },
   { name: 'v2', route: docsV2Route, dir: 'content/v2' },
 ];
 

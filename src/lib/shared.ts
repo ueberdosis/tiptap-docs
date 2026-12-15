@@ -11,16 +11,21 @@ export const previewRobots = 'noindex, nofollow';
 export const legacyRobots = 'noindex';
 export const docsRoute = '/docs';
 export const docsV2Route = '/docs/v2';
+export const docsV4Route = '/docs/v4';
 /** Open Graph image routes of the latest pages. */
 export const docsImageRoute = `${docsRoute}/og`;
 /** Open Graph image routes of the v2 pages. */
 export const docsV2ImageRoute = `${docsV2Route}/og`;
+/** Open Graph image routes of the v4 pages. */
+export const docsV4ImageRoute = `${docsV4Route}/og`;
 /** Size of the Open Graph images, in pixels. */
 export const ogImageSize = { width: 1200, height: 630 };
 /** Markdown routes of the latest pages. */
 export const docsContentRoute = '/llms.mdx/docs';
 /** Markdown routes of the v2 pages. */
 export const docsV2ContentRoute = '/llms.mdx/docs/v2';
+/** Markdown routes of the v4 pages. */
+export const docsV4ContentRoute = '/llms.mdx/docs/v4';
 
 /** GitHub repository and branch of this app, for "Open in GitHub" links. */
 export const gitConfig = {

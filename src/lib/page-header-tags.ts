@@ -1,6 +1,7 @@
 import inheritedLabels from '@/lib/inherited-labels.json';
 import type { PageTag } from '@/lib/page-schema';
 import { inheritedPlanTags, inheritedStatusTags } from '@/lib/page-tag-labels';
+import type { VersionName } from '@/lib/versions';
 
 const planTypes = [
   'restricted',
@@ -39,15 +40,15 @@ const isNew = (since: unknown) => {
 };
 
 /**
- * The tags a page header shows, in order. Latest: the frontmatter tags plus the plan and status
- * the page inherits from the sidebar (`inherited-labels.json`) when it has none of its own, without
- * `new` tags older than 90 days, sorted by plan, status, version, then the rest. v2: the frontmatter
- * tags as they are. `slugs` is the page path inside its version.
+ * The tags a page header shows, in order. Latest and v4: the frontmatter tags plus the plan and
+ * status the page inherits from the sidebar (`inherited-labels.json`) when it has none of its own,
+ * without `new` tags older than 90 days, sorted by plan, status, version, then the rest. v2: the
+ * frontmatter tags as they are. `slugs` is the page path inside its version.
  */
 export function pageHeaderTags(
   tags: PageTag[] = [],
   slugs: string[],
-  version: 'latest' | 'v2',
+  version: VersionName,
 ): PageTag[] {
   if (version === 'v2') return tags;
   const inherited: Inherited =

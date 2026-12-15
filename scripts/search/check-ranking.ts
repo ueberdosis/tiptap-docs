@@ -4,7 +4,7 @@
  *   pnpm test:search <base URL> [--out <report.json>]
  *
  * Calls `/docs/api/search?query=…&tag=…` like the search dialog and checks the page order.
- * Set A is `ranking-tests.json` (latest only). Set B are area names and topic queries of both
+ * Set A is `ranking-tests.json` (latest only). Set B are area names and topic queries of all
  * versions. Exits with 1 when a counted test fails. See `README.md`.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import type { Navigation } from '../../src/lib/navigation.tsx';
 import { getSearchAreas, type SearchArea } from '../../src/lib/search/areas.ts';
 
-type Version = 'latest' | 'v2';
+type Version = 'latest' | 'v4' | 'v2';
 type Item = { type: string; url: string };
 type Result = {
   set: 'A' | 'B';
@@ -26,7 +26,7 @@ type Result = {
   top: string[];
 };
 
-const routes: Record<Version, string> = { latest: '/docs', v2: '/docs/v2' };
+const routes: Record<Version, string> = { latest: '/docs', v4: '/docs/v4', v2: '/docs/v2' };
 const args = process.argv.slice(2);
 const outIndex = args.indexOf('--out');
 const out = outIndex === -1 ? undefined : args[outIndex + 1];
@@ -38,6 +38,7 @@ const navigation = (version: Version): Navigation =>
   JSON.parse(readFileSync(join(dir, `../../src/lib/navigation/${version}.json`), 'utf8'));
 const areas: Record<Version, Map<string, SearchArea>> = {
   latest: getSearchAreas(navigation('latest'), routes.latest),
+  v4: getSearchAreas(navigation('v4'), routes.v4),
   v2: getSearchAreas(navigation('v2'), routes.v2),
 };
 
@@ -65,11 +66,17 @@ async function exists(url: string) {
 
 const results: Result[] = [];
 const scopeErrors: string[] = [];
+function versionOf(path: string): Version {
+  for (const version of ['v4', 'v2'] as const) {
+    if (path === routes[version] || path.startsWith(`${routes[version]}/`)) return version;
+  }
+  return 'latest';
+}
+
 function checkScope(version: Version, query: string, items: Item[]) {
   for (const { url } of items) {
     const path = url.split('#')[0];
-    const inV2 = path === routes.v2 || path.startsWith(`${routes.v2}/`);
-    if (inV2 !== (version === 'v2')) scopeErrors.push(`${version} "${query}": ${url}`);
+    if (versionOf(path) !== version) scopeErrors.push(`${version} "${query}": ${url}`);
   }
 }
 
@@ -126,7 +133,7 @@ async function caseB(
   });
 }
 
-for (const version of ['latest', 'v2'] as const) {
+for (const version of ['latest', 'v4', 'v2'] as const) {
   const root = routes[version];
   for (const area of areas[version].values())
     await caseB(version, area.name, [area.overview], 1, 'area overview first');
@@ -151,7 +158,7 @@ for (const version of ['latest', 'v2'] as const) {
 
   await caseB(version, 'collaboration authentication', [`${root}/guides/authentication`], 10);
   for (const query of ['snapshot', 'snapshots']) {
-    if (version === 'latest')
+    if (version !== 'v2')
       await caseB(version, query, [`${root}/collaboration/documents/snapshot`], 10);
     else {
       const alternatives = [
@@ -172,7 +179,7 @@ for (const version of ['latest', 'v2'] as const) {
       );
     }
   }
-  if (version === 'latest') {
+  if (version !== 'v2') {
     await caseB(
       version,
       'content protection',
@@ -207,7 +214,7 @@ const summary = (set: 'A' | 'B', counted: boolean) => {
 console.log(
   `\nSet A: ${summary('A', true)} counted, ${summary('A', false)} synonym tests (not counted)`,
 );
-for (const version of ['latest', 'v2'] as const) {
+for (const version of ['latest', 'v4', 'v2'] as const) {
   const list = results.filter((r) => r.set === 'B' && r.version === version);
   console.log(`Set B ${version}: ${list.filter((r) => r.pass).length}/${list.length}`);
 }

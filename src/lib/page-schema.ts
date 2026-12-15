@@ -27,7 +27,7 @@ export const pageTagTypes = [
   'security',
 ] as const;
 
-/** Frontmatter of a docs page, for latest and v2. `title` is optional. */
+/** Frontmatter of a docs page, for all docs versions. `title` is optional. */
 export const docsPageSchema = pageSchema.extend({
   title: z.string().optional(),
   category: z.string().optional(),

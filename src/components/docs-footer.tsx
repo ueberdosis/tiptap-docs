@@ -3,7 +3,7 @@ import Link from 'fumadocs-core/link';
 import { type FooterProps, PageFooter } from 'fumadocs-ui/layouts/spacious/page';
 import { docsRoute } from '@/lib/shared';
 
-/** Links shown on every page. All point to latest pages, also on v2. */
+/** Links shown on every page. All point to latest pages, also on v2 and v4. */
 const links = [
   { label: 'Hocuspocus', url: `${docsRoute}/hocuspocus/getting-started/overview` },
   { label: 'Legal notice', url: 'https://tiptap.dev/legal-notice' },

@@ -2,7 +2,8 @@ import type { AdvancedOptions } from 'fumadocs-core/search/server';
 import type { Navigation } from '@/lib/navigation';
 import latest from '@/lib/navigation/latest.json';
 import v2 from '@/lib/navigation/v2.json';
-import { docsRoute, docsV2Route } from '@/lib/shared';
+import v4 from '@/lib/navigation/v4.json';
+import { docsRoute, docsV2Route, docsV4Route } from '@/lib/shared';
 import type { VersionName } from '@/lib/versions';
 import { getSearchAreas, normalizeSearchText } from './areas';
 
@@ -22,6 +23,7 @@ export const matchesPerPage = 2;
 
 const areas: Record<VersionName, ReturnType<typeof getSearchAreas>> = {
   latest: getSearchAreas(latest as Navigation, docsRoute),
+  v4: getSearchAreas(v4 as Navigation, docsV4Route),
   v2: getSearchAreas(v2 as Navigation, docsV2Route),
 };
 
@@ -82,7 +84,13 @@ export function createHitComparator(query: string, version: VersionName | undefi
 function versionOf(where: unknown): VersionName | undefined {
   const tags = (where as { tags?: { containsAll?: unknown } } | undefined)?.tags?.containsAll;
   if (!Array.isArray(tags)) return undefined;
-  return tags.includes('v2') ? 'v2' : tags.includes('latest') ? 'latest' : undefined;
+  return tags.includes('v4')
+    ? 'v4'
+    : tags.includes('v2')
+      ? 'v2'
+      : tags.includes('latest')
+        ? 'latest'
+        : undefined;
 }
 
 type Plugin = NonNullable<AdvancedOptions['plugins']>[number];

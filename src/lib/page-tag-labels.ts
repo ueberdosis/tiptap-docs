@@ -1,4 +1,5 @@
 import type { PageTag } from '@/lib/page-schema';
+import type { VersionName } from '@/lib/versions';
 
 export type TagLook = 'neutral' | 'primary' | 'warning';
 
@@ -28,12 +29,8 @@ const pilotProgramUrl = 'https://tiptap.dev/contact-sales?form=pilot-program';
 const templateNote = ' Usage of this template is subject to our Pro License and ToS.';
 
 /** The label for one tag, or null for a tag that shows nothing. */
-export function tagLabel(
-  tag: PageTag,
-  version: 'latest' | 'v2',
-  isTemplate: boolean,
-): TagLabel | null {
-  return version === 'latest' ? latestTagLabel(tag, isTemplate) : v2TagLabel(tag);
+export function tagLabel(tag: PageTag, version: VersionName, isTemplate: boolean): TagLabel | null {
+  return version === 'v2' ? v2TagLabel(tag) : latestTagLabel(tag, isTemplate);
 }
 
 /** Latest labels: texts, tooltips and links as in the current docs' page header. */

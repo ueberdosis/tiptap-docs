@@ -1,10 +1,18 @@
 import { isMarkdownPreferred, rewritePath } from 'fumadocs-core/negotiation';
 import { type NextFetchEvent, type NextRequest, NextResponse } from 'next/server';
 import { captureHttpLog, shouldLogRequest } from '@/lib/posthog-http-log';
-import { docsContentRoute, docsRoute, docsV2ContentRoute, docsV2Route } from '@/lib/shared';
+import {
+  docsContentRoute,
+  docsRoute,
+  docsV2ContentRoute,
+  docsV2Route,
+  docsV4ContentRoute,
+  docsV4Route,
+} from '@/lib/shared';
 
-/** Page URL → Markdown route, per version. v2 comes first, because latest matches its URLs too. */
+/** Page URL → Markdown route, per version. Version routes come first, because latest matches them too. */
 const versions = [
+  [docsV4Route, docsV4ContentRoute],
   [docsV2Route, docsV2ContentRoute],
   [docsRoute, docsContentRoute],
 ].map(([route, contentRoute]) => ({
@@ -13,7 +21,12 @@ const versions = [
 }));
 
 /** Paths that are not pages: Next.js assets and image resizing, and the API routes. */
-const nonPagePrefixes = [`${docsRoute}/_next/`, `${docsRoute}/api/`, `${docsV2Route}/api/`];
+const nonPagePrefixes = [
+  `${docsRoute}/_next/`,
+  `${docsRoute}/api/`,
+  `${docsV2Route}/api/`,
+  `${docsV4Route}/api/`,
+];
 
 /** True for a path whose last segment has a file extension, for example `/docs/llms.txt`. */
 const isFile = (pathname: string) => /\.[^/]*$/.test(pathname);

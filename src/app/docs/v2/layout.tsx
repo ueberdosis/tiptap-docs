@@ -5,7 +5,7 @@ import { isAIChatEnabled } from '@/lib/ai-chat';
 import { baseOptions } from '@/lib/layout.shared';
 import { getSidebarTabs } from '@/lib/navigation';
 import { appName, docsV2Route, isProductionSite, legacyRobots, previewRobots } from '@/lib/shared';
-import { getSharedPagePaths } from '@/lib/source';
+import { getSharedPagePaths, getVersionPagePaths } from '@/lib/source';
 import { versionTitle } from '@/lib/versions';
 
 export const metadata: Metadata = {
@@ -21,7 +21,7 @@ export default function Layout({ children }: LayoutProps<'/docs/v2'>) {
       <DocsLayout
         sidebarTabs={getSidebarTabs('v2')}
         version="v2"
-        sharedPaths={sharedPaths}
+        pagePaths={getVersionPagePaths()}
         aiChatEnabled={isAIChatEnabled()}
         {...baseOptions(docsV2Route)}
       >

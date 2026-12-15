@@ -9,7 +9,7 @@ import { Sidebar, SidebarDrawer, SidebarProvider } from '@/components/sidebar';
 import { VersionMenu } from '@/components/version-menu';
 import { pickTab } from '@/lib/active-tab';
 import type { SidebarTab } from '@/lib/navigation';
-import { getVersionLinks, type VersionName } from '@/lib/versions';
+import { getVersionLinks, type VersionName, type VersionPagePaths } from '@/lib/versions';
 import { AIChat, AIChatPanel, useAIChat } from './search';
 
 export type Props = Omit<DocsLayoutProps, 'tree' | 'tabs'> & {
@@ -17,8 +17,8 @@ export type Props = Omit<DocsLayoutProps, 'tree' | 'tabs'> & {
   sidebarTabs: SidebarTab[];
   /** The version of the pages in this layout. */
   version: VersionName;
-  /** Page paths that both versions have, for the version switcher. */
-  sharedPaths: string[];
+  /** Page paths of each version, for the version switcher. */
+  pagePaths: Record<VersionName, string[]>;
   /** Shows the AI chat. Without it the layout has no chat button or panel. */
   aiChatEnabled: boolean;
 };
@@ -41,7 +41,7 @@ function ChatLayout(props: VersionLayoutProps) {
   );
 }
 
-function VersionLayout({ sidebarTabs, version, sharedPaths, ...props }: VersionLayoutProps) {
+function VersionLayout({ sidebarTabs, version, pagePaths, ...props }: VersionLayoutProps) {
   const pathname = usePathname().replace(/\/$/, '') || '/';
   const active = useMemo(() => pickTab(sidebarTabs, pathname), [sidebarTabs, pathname]);
   // Fumadocs marks the tab active whose `urls` holds the current URL.
@@ -54,10 +54,17 @@ function VersionLayout({ sidebarTabs, version, sharedPaths, ...props }: VersionL
       })),
     [sidebarTabs, active, pathname],
   );
-  const shared = useMemo(() => new Set(sharedPaths), [sharedPaths]);
+  const pathSets = useMemo<VersionPagePaths>(
+    () => ({
+      latest: new Set(pagePaths.latest),
+      v4: new Set(pagePaths.v4),
+      v2: new Set(pagePaths.v2),
+    }),
+    [pagePaths],
+  );
   const versionLinks = useMemo(
-    () => getVersionLinks(version, pathname, shared),
-    [version, pathname, shared],
+    () => getVersionLinks(version, pathname, pathSets),
+    [version, pathname, pathSets],
   );
   const { nav } = props;
   // The nav title: the app title with the version menu beside it.

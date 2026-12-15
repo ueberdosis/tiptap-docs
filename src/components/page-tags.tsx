@@ -10,6 +10,7 @@ import {
   type TagLook,
   tagLabel,
 } from '@/lib/page-tag-labels';
+import type { VersionName } from '@/lib/versions';
 
 const label = 'rounded-md border px-1.5 py-0.5 text-xs font-medium';
 
@@ -77,8 +78,8 @@ export type PageTagsProps = {
   tags?: PageTag[];
   /** Incident severity. `high` and `critical` show a label first. */
   severity?: string;
-  version: 'latest' | 'v2';
-  /** Adds the template note to the default Start and Team plan tooltips on latest. */
+  version: VersionName;
+  /** Adds the template note to the default Start and Team plan tooltips on latest and v4. */
   isTemplate?: boolean;
 };
 

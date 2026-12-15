@@ -7,7 +7,7 @@ import remarkMdx from 'remark-mdx';
 import { parse as parseYaml } from 'yaml';
 import { brandIconsModule, isBrandIcon } from './brand-icons';
 import featureCatalog from './feature-catalog.json';
-import { docsRoute } from './shared';
+import { docsRoute, docsV4Route } from './shared';
 
 type Node = {
   type: string;
@@ -362,18 +362,26 @@ const incidents = pathCatalog('Incidents', (pages, fail) => {
 
 type FeatureEntry = (typeof featureCatalog.entries)[number];
 
-/** Checks that the catalog is used in the latest docs and every entry has a known icon. */
+/** Checks that the catalog is used in latest or v4 docs and every entry has a known icon. */
 const checkFeatureCatalog = ({ options, fail }: BuildContext) => {
-  if (options.baseUrl !== docsRoute) fail(`is only for the docs at ${docsRoute}`);
+  if (options.baseUrl !== docsRoute && options.baseUrl !== docsV4Route) {
+    fail(`is only for the docs at ${docsRoute} and ${docsV4Route}`);
+  }
   for (const { name, icon } of featureCatalog.entries) {
     if (!isIcon(icon))
       fail(`entry "${name}" has an icon that is not a brand or lucide-react icon: "${icon}"`);
   }
 };
 
-const featureCard = (entry: FeatureEntry) =>
+/** Replaces the latest docs route prefix of a feature URL with the collection's base URL. */
+const featureUrl = (url: string, baseUrl: string) =>
+  url === docsRoute || url.startsWith(`${docsRoute}/`)
+    ? `${baseUrl}${url.slice(docsRoute.length)}`
+    : url;
+
+const featureCard = (entry: FeatureEntry, baseUrl: string) =>
   cardMdx(
-    { href: entry.url, icon: entry.icon, title: entry.name, tags: entry.tags },
+    { href: featureUrl(entry.url, baseUrl), icon: entry.icon, title: entry.name, tags: entry.tags },
     entry.description,
   );
 
@@ -403,7 +411,7 @@ const featureCatalogAll: Catalog = {
       for (const entry of featureCatalog.entries.filter((item) => item.group === group.id)) {
         lines.push(
           `<CardFilter.Item filter={${JSON.stringify([entry.plan])}}>`,
-          ...featureCard(entry),
+          ...featureCard(entry, context.options.baseUrl),
           '</CardFilter.Item>',
         );
       }
@@ -424,7 +432,11 @@ const featureCatalogGroup: Catalog = {
       context.fail(`has an unknown id "${id}"`);
     }
     const entries = featureCatalog.entries.filter((entry) => entry.group === id);
-    const mdx = ['<Cards>', ...entries.flatMap(featureCard), '</Cards>'].join('\n');
+    const mdx = [
+      '<Cards>',
+      ...entries.flatMap((entry) => featureCard(entry, context.options.baseUrl)),
+      '</Cards>',
+    ].join('\n');
     return { mdx, icons: featureIcons(entries) };
   },
 };
@@ -453,7 +465,7 @@ const parser = remark().use(remarkMdx);
  *   filterable list of the pages under `path`, read from their `extension`, `component` or
  *   `incident` frontmatter. `path` is relative to `options.dir`.
  * - `<FeatureCatalog />` and `<CatalogGroup id="…" />`: all features or one group of
- *   `feature-catalog.json`. Only in the latest docs.
+ *   `feature-catalog.json`. Only in the latest and v4 docs.
  * Throws an error that names the page on wrong props, a `path` that does not exist, a listed page
  * with incomplete data, an unknown group or an icon that is neither a brand icon nor a
  * `lucide-react` icon. Imports brand icons from `@/components/brand-icons` and the other icons from

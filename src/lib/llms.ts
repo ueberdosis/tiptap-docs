@@ -11,7 +11,7 @@ import {
   previewRobots,
   siteUrl,
 } from '@/lib/shared';
-import { type DocsSource, getSharedPagePaths, source, v2Source } from '@/lib/source';
+import { type DocsSource, getSharedPagePaths, source, v2Source, v4Source } from '@/lib/source';
 import { getV2PageNotice } from '@/lib/v2-notice';
 import type { VersionName } from '@/lib/versions';
 
@@ -31,6 +31,11 @@ export const markdownVersions: Record<VersionName, MarkdownVersion> = {
     source,
     contentDir: 'content/docs',
   },
+  v4: {
+    name: 'v4',
+    source: v4Source,
+    contentDir: 'content/v4',
+  },
   v2: {
     name: 'v2',
     source: v2Source,
@@ -44,6 +49,8 @@ const versionLlms = (version: MarkdownVersion) =>
 
 /** Fumadocs `llms()` of the latest pages. */
 export const docsLlms = versionLlms(markdownVersions.latest);
+/** Fumadocs `llms()` of the v4 pages. */
+export const v4Llms = versionLlms(markdownVersions.v4);
 /** Fumadocs `llms()` of the v2 pages. */
 export const v2Llms = versionLlms(markdownVersions.v2);
 
@@ -82,11 +89,11 @@ function pageTagTexts(page: Page, version: VersionName) {
 }
 
 /**
- * The page as Markdown: frontmatter (title, description, canonical URL on latest), the v2 notice,
- * the title, the description, the page labels and the converted body, with absolute `.md` links
- * to docs pages. `entry` replaces the frontmatter with a `Source: <page URL>` line under the
- * title, for pages joined into one file, and puts the v2 notice below it. Throws an error that
- * names the page when the body has a component without a Markdown form.
+ * The page as Markdown: frontmatter (title, description, canonical URL on latest), the v2 notice
+ * on v2 pages, the title, the description, the page labels and the converted body, with absolute
+ * `.md` links to docs pages. `entry` replaces the frontmatter with a `Source: <page URL>` line
+ * under the title, for pages joined into one file, and puts the v2 notice below it. Throws an
+ * error that names the page when the body has a component without a Markdown form.
  */
 export async function getPageMarkdown(page: Page, version: MarkdownVersion, entry = false) {
   let body: string;
@@ -105,7 +112,7 @@ export async function getPageMarkdown(page: Page, version: MarkdownVersion, entr
   const description = pageDescription(page);
   const tags = pageTagTexts(page, version.name);
   const isLatest = version.name === 'latest';
-  const notice = isLatest ? undefined : v2NoticeQuote(page);
+  const notice = version.name === 'v2' ? v2NoticeQuote(page) : undefined;
   const frontmatter = [
     title && `title: ${JSON.stringify(title)}`,
     description && `description: ${JSON.stringify(description)}`,
