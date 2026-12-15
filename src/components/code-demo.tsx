@@ -34,7 +34,7 @@ export type CodeDemoProps = {
   caption?: ReactNode;
   /** Actions at the right of the caption box. */
   captionActions?: ReactNode;
-  /** Shows the demo in the demo viewer. */
+  /** Shows the demo in the demo viewer, or not, whatever the site's default is. */
   viewer?: boolean;
 } & Pick<
   DemoViewerProps,

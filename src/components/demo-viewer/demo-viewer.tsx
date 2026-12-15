@@ -455,7 +455,7 @@ export function DemoViewer({
             <ExternalLinkIcon />
             <span className="max-sm:hidden">New tab</span>
           </ControlLink>
-          <ControlMenu label="More">
+          <ControlMenu label="More actions">
             <ControlMenuItem onClick={reset}>
               <RotateCcwIcon />
               Reset demo
@@ -463,7 +463,7 @@ export function DemoViewer({
             {!src ? (
               <ControlMenuItem keepsOpen onClick={copyLink}>
                 {linkCopied ? <CheckIcon /> : <LinkIcon />}
-                {linkCopied ? 'Copied' : 'Copy link'}
+                <span aria-live="polite">{linkCopied ? 'Copied' : 'Copy link'}</span>
               </ControlMenuItem>
             ) : null}
           </ControlMenu>
