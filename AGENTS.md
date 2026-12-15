@@ -23,7 +23,9 @@ New content goes to latest only.
 
 - Add a word when readers use it and the search doesn't show the page first. Names from other editors and old names are typical.
 - Put it on the one page that answers it. Two pages can share a word when both do.
-- Skip words that are already the title. Joined names are found in two words too: `font size` finds "FontSize extension". The other way round needs a keyword, such as `nodeviews`.
+- Skip a word that is the whole title, with or without "extension", "command", "node", "mark" or "utility" at the end. `table` finds "Table extension" first without a keyword.
+- A word from a longer title can be a keyword when the search doesn't show the page first, such as `install` on "Install the Editor".
+- Skip a joined title typed as separate words: `font size` finds "FontSize extension". The other way round needs a keyword, such as `nodeviews` on "Create a custom node view".
 - Spell it right. The search forgives no typos.
 - Latest only. Check it with `pnpm test:search`.
 
