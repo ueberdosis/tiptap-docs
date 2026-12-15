@@ -18,11 +18,11 @@ export type NavigationEntry = {
   labels?: string[];
   /** The day the page went live (YYYY-MM-DD). */
   newSince?: string;
-  /** Group only: the title folds the group open and closed. */
+  /** Group only: looks like an entry and starts closed. Without it, the group is a section that starts open. */
   collapsible?: boolean;
   /** Group only: a collapsible group that starts open. */
   defaultOpen?: boolean;
-  /** Group only: a line above the group. */
+  /** Top level only: a line above the entry. */
   divider?: boolean;
   children?: NavigationEntry[];
 };
@@ -42,8 +42,16 @@ export type NavigationTab = {
 /** The navigation file of one version. */
 export type Navigation = { tabs: NavigationTab[] };
 
-/** A page tree folder. Without an index page, its title links to `target`, if set. */
-export type TargetFolder = PageTree.Folder & { target?: string };
+/**
+ * A page tree folder. Without an index page, its title links to `target`, if set.
+ * `title` is the plain title, since `name` can hold labels.
+ * A `section` is a group drawn as a gray title in capitals that folds its entries.
+ */
+export type TargetFolder = PageTree.Folder & {
+  title: string;
+  target?: string;
+  section?: boolean;
+};
 
 /** A tab with its page tree, ready for the docs layout. */
 export type SidebarTab = { title: string; url: string; scope: string; tree: PageTree.Root };
@@ -83,6 +91,7 @@ function toNode(entry: NavigationEntry, entryName: EntryName): PageTree.Node {
   const folder: TargetFolder = {
     type: 'folder',
     name,
+    title: entry.title,
     index: page,
     target: entry.target,
     children: entry.children.map((child) => toNode(child, entryName)),
@@ -92,34 +101,30 @@ function toNode(entry: NavigationEntry, entryName: EntryName): PageTree.Node {
 
 function toNodes(entries: NavigationEntry[], entryName: EntryName): PageTree.Node[] {
   return entries.flatMap((entry): PageTree.Node[] => {
-    if (entry.type === 'link') return [toNode(entry, entryName)];
     // Fumadocs draws an unnamed separator as space only, so the name carries a visible line.
     // Its margins are mt-6 and mb-1.5, so the line moves up by half the difference to sit centered.
     const separator: PageTree.Node[] = entry.divider
       ? [
           {
             type: 'separator',
-            name: <span aria-hidden className="h-px flex-1 -translate-y-2.25 bg-fd-border" />,
+            name: (
+              <span aria-hidden className="h-px flex-1 -translate-y-2.25 bg-(--sidebar-divider)" />
+            ),
           },
         ]
       : [];
-    if (!entry.collapsible) {
-      return [
-        ...separator,
-        { type: 'separator', name: entryName(entry) },
-        ...(entry.children ?? []).map((child) => toNode(child, entryName)),
-      ];
-    }
-    return [
-      ...separator,
-      {
-        type: 'folder',
-        name: entryName(entry),
-        collapsible: true,
-        defaultOpen: entry.defaultOpen,
-        children: (entry.children ?? []).map((child) => toNode(child, entryName)),
-      },
-    ];
+    if (entry.type === 'link') return [...separator, toNode(entry, entryName)];
+    const section = !entry.collapsible;
+    const group: TargetFolder = {
+      type: 'folder',
+      name: entryName(entry),
+      title: entry.title,
+      collapsible: true,
+      section,
+      defaultOpen: section || entry.defaultOpen,
+      children: (entry.children ?? []).map((child) => toNode(child, entryName)),
+    };
+    return [...separator, group];
   });
 }
 
