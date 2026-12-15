@@ -31,6 +31,8 @@ export const pageTagTypes = [
 export const docsPageSchema = pageSchema.extend({
   title: z.string().optional(),
   category: z.string().optional(),
+  /** Other words readers search for, such as "accordion" for Details. Only the search uses them. */
+  keywords: z.array(z.string().trim().min(1)).min(1).optional(),
   meta: z
     .looseObject({
       title: z.string().optional(),

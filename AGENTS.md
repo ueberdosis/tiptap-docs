@@ -17,6 +17,16 @@ New content goes to latest only.
 - The sidebar shows one grey label per entry, in this order: Deprecated, Paid, New. Paid stands for any plan, add-on or the pilot program; the page header names which. Open source stays unlabeled. Alpha and Beta show in the page header, not in the sidebar.
 - "New" carries a date and goes away after 90 days. In frontmatter, `- type: new` with `since: '2026-10-01'`. In a sidebar, `newSince: '2026-10-01'` on the entry.
 
+### Search keywords
+
+`keywords` in the frontmatter lists other words readers search for, for example `keywords: [accordion, collapsible]` on the Details page.
+
+- Add a word when readers use it and the search doesn't show the page first. Names from other editors and old names are typical.
+- Put it on the one page that answers it. Two pages can share a word when both do.
+- Skip words that are already the title. Joined names are found in two words too: `font size` finds "FontSize extension". The other way round needs a keyword, such as `nodeviews`.
+- Spell it right. The search forgives no typos.
+- Latest only. Check it with `pnpm test:search`.
+
 ## Fumadocs first
 
 The site stays on native Fumadocs. Use its components and layouts directly. Change them only through what Fumadocs offers: props, `className`, slots. For how the site looks and the order of these options, follow `.agents/skills/tiptap-docs-ui/SKILL.md`.

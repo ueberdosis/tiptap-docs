@@ -3,15 +3,21 @@ import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb';
 import { type AdvancedIndex, createSearchAPI } from 'fumadocs-core/search/server';
 import { after } from 'next/server';
 import { isSearchLogEnabled, logSearch } from '@/lib/search/log';
-import { matchesPerPage, rankingPlugin } from '@/lib/search/ranking';
+import { createRankingPlugin, matchesPerPage } from '@/lib/search/ranking';
+import type { PageKeywords } from '@/lib/search/record-rank';
 import { isPackageChangelog, source, v2Source } from '@/lib/source';
 import type { VersionName } from '@/lib/versions';
 
+type Docs = typeof source | typeof v2Source;
+type DocsPage = ReturnType<Docs['getPages']>[number];
+
+const titleOf = (page: DocsPage) => page.data.title ?? basename(page.path, extname(page.path));
+
 /**
  * Search indexes of the pages of a version, tagged with the version name.
- * Package changelogs are left out.
+ * Package changelogs are left out. Each keyword of a page is a passage of its own.
  */
-function versionIndexes(docs: typeof source | typeof v2Source, tag: VersionName): AdvancedIndex[] {
+function versionIndexes(docs: Docs, tag: VersionName): AdvancedIndex[] {
   const tree = docs.getPageTree();
   return docs
     .getPages()
@@ -19,9 +25,15 @@ function versionIndexes(docs: typeof source | typeof v2Source, tag: VersionName)
     .map((page) => ({
       id: page.url,
       url: page.url,
-      title: page.data.title ?? basename(page.path, extname(page.path)),
+      title: titleOf(page),
       description: page.data.description,
-      structuredData: page.data.structuredData,
+      structuredData: {
+        ...page.data.structuredData,
+        contents: [
+          ...(page.data.keywords ?? []).map((content) => ({ heading: undefined, content })),
+          ...page.data.structuredData.contents,
+        ],
+      },
       breadcrumbs: getBreadcrumbItems(page.url, tree, { includeSeparator: true }).flatMap((item) =>
         typeof item.name === 'string' ? [item.name] : [],
       ),
@@ -29,10 +41,21 @@ function versionIndexes(docs: typeof source | typeof v2Source, tag: VersionName)
     }));
 }
 
+const pageKeywords: PageKeywords = new Map(
+  [...source.getPages(), ...v2Source.getPages()].flatMap((page) =>
+    page.data.keywords
+      ? [[page.url, { title: titleOf(page), keywords: new Set(page.data.keywords) }]]
+      : [],
+  ),
+);
+
+// Keyword hits are removed after the search, so leave room for them.
+const mostKeywords = Math.max(0, ...[...pageKeywords.values()].map((page) => page.keywords.size));
+
 const search = createSearchAPI('advanced', {
   indexes: [...versionIndexes(source, 'latest'), ...versionIndexes(v2Source, 'v2')],
-  plugins: [rankingPlugin],
-  search: { groupBy: { properties: ['page_id'], maxResult: matchesPerPage } },
+  plugins: [createRankingPlugin(pageKeywords)],
+  search: { groupBy: { properties: ['page_id'], maxResult: matchesPerPage + mostKeywords } },
 });
 
 /** The Fumadocs search response, unchanged. Logs the search after the response is sent. */
