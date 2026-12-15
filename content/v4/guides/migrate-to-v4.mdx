@@ -1,0 +1,159 @@
+---
+tags:
+  - type: editor
+title: How to migrate to Tiptap v4
+meta:
+  title: Migrate to v4 | Tiptap Editor Docs
+  description: Migrate your Tiptap v3 project to version 4. Learn about the breaking changes and how to update packages, Vue imports, and editor lifecycle code.
+  category: Editor
+---
+
+
+Tiptap v4 is a major release with breaking changes to Vue packages, deprecated package aliases, and the editor lifecycle. This guide helps you migrate a Tiptap v3 project.
+
+If you are on an older v3 release, update to the latest v3 first so you start from a clean baseline.
+
+## Vue package changes
+
+Vue 2 support is removed. The Vue 3 packages are now named without a version suffix:
+
+```diff
+- import { EditorContent } from '@tiptap/vue-3'
++ import { EditorContent } from '@tiptap/vue'
+
+- import { DragHandle } from '@tiptap/extension-drag-handle-vue-3'
++ import { DragHandle } from '@tiptap/extension-drag-handle-vue'
+```
+
+Update `package.json` dependencies too:
+
+```diff
+- "@tiptap/vue-3": "^3.0.0"
++ "@tiptap/vue": "^4.0.0"
+
+- "@tiptap/extension-drag-handle-vue-3": "^3.0.0"
++ "@tiptap/extension-drag-handle-vue": "^4.0.0"
+```
+
+Update imports in JavaScript, TypeScript, and Vue single-file components. Menu imports change too:
+
+```diff
+- import { BubbleMenu } from '@tiptap/vue-3/menus'
++ import { BubbleMenu } from '@tiptap/vue/menus'
+```
+
+`@tiptap/vue-2` and `@tiptap/extension-drag-handle-vue-2` are removed. Upgrade your app to Vue 3 first.
+
+The Tiptap repository includes a codemod for the import and package changes in [codemods/tiptap-v4-migration](https://github.com/ueberdosis/tiptap/tree/main/codemods/tiptap-v4-migration).
+
+## Deprecated package aliases removed
+
+The deprecated alias packages are no longer published in v4. Use the named exports from their current package:
+
+| Removed package | Use instead |
+| --- | --- |
+| `@tiptap/extension-character-count` | `CharacterCount` from `@tiptap/extensions` |
+| `@tiptap/extension-dropcursor` | `Dropcursor` from `@tiptap/extensions` |
+| `@tiptap/extension-focus` | `Focus` from `@tiptap/extensions` |
+| `@tiptap/extension-gapcursor` | `Gapcursor` from `@tiptap/extensions` |
+| `@tiptap/extension-history` | `UndoRedo` from `@tiptap/extensions` |
+| `@tiptap/extension-placeholder` | `Placeholder` from `@tiptap/extensions` |
+| `@tiptap/extension-list-item` | `ListItem` from `@tiptap/extension-list` |
+| `@tiptap/extension-list-keymap` | `ListKeymap` from `@tiptap/extension-list` |
+| `@tiptap/extension-task-item` | `TaskItem` from `@tiptap/extension-list` |
+| `@tiptap/extension-task-list` | `TaskList` from `@tiptap/extension-list` |
+| `@tiptap/extension-table-cell` | `TableCell` from `@tiptap/extension-table` |
+| `@tiptap/extension-table-header` | `TableHeader` from `@tiptap/extension-table` |
+| `@tiptap/extension-table-row` | `TableRow` from `@tiptap/extension-table` |
+| `@tiptap/server-ai-toolkit` | `ServerAiToolkit` from `@tiptap/ai-toolkit` |
+
+For example:
+
+```diff
+- import Placeholder from '@tiptap/extension-placeholder'
+- import TableCell from '@tiptap/extension-table-cell'
++ import { Placeholder } from '@tiptap/extensions'
++ import { TableCell } from '@tiptap/extension-table'
+```
+
+`StarterKit` no longer installs the deprecated Dropcursor, Gapcursor, ListItem, and ListKeymap packages. It still includes their extensions, so you do not need to change its configuration. If you import those extensions directly, use the new packages above.
+
+## Editor lifecycle
+
+An unmounted editor stays alive. `unmount()` preserves the document, selection, and plugins, and the editor can be mounted again later. `destroy()` ends the editor permanently. A destroyed editor cannot be mounted again and throws when `mount()` is called.
+
+- Use `editor.isMounted` before reading `editor.view` DOM.
+- `editor.isDestroyed` is true only after `destroy()`.
+- Calling `mount()` again with the same element and calling `unmount()` repeatedly do nothing.
+- `create` fires once, after the first mount. Autofocus runs only on the first mount.
+- `mount` and `unmount` follow attachment and removal of the editor view.
+
+```js
+const editor = new Editor({
+  element: null,
+  extensions: [StarterKit],
+})
+
+editor.mount(document.querySelector('.editor'))
+
+if (editor.isMounted) {
+  // Read the editor view DOM
+}
+
+editor.unmount()
+editor.destroy()
+```
+
+### React
+
+`useEditor` waits for `<EditorContent editor={editor} />` to mount the view by default. If you render the editor without `EditorContent`, pass an `element` option or call `editor.mount(element)`.
+
+Use `editor.unmount()` for temporary removal that keeps the editor alive. Call `editor.destroy()` when the editor is no longer needed. React node views are built once per mount.
+
+### Vue
+
+The Vue `Editor` waits for `EditorContent` to mount the view by default. If you render the editor without `EditorContent`, pass an `element` option or call `editor.mount(element)`.
+
+Use `editor.unmount()` for temporary removal that keeps the editor alive. Call `editor.destroy()` when the editor is no longer needed. Vue node views are built once per mount.
+
+## Runtime options
+
+`setOptions()` now updates only runtime options: `editable`, `editorProps`, `parseOptions`, `enableContentCheck`, `emitContentError`, and callbacks such as `onUpdate`. Changes to initial options such as `content`, `extensions`, and `schemaSpec` are ignored with a development warning.
+
+- Use `editor.commands.setContent()` to replace content.
+- Create a new editor to change extensions or the schema.
+- Use `getEditorRuntimeOptions()` to select runtime options from an options object.
+- The types `EditorRuntimeOptions` and `EditorInitialOptions` are exported from `@tiptap/core`.
+
+```js
+import { getEditorRuntimeOptions } from '@tiptap/core'
+
+editor.setOptions({ editable: false })
+editor.setOptions(getEditorRuntimeOptions(options))
+```
+
+React `useEditor` also compares only runtime options now. Changing initial options no longer recreates the editor.
+
+## Extension runtime settings
+
+The Placeholder and CharacterCount extensions now have commands to change their settings on a running editor:
+
+```js
+editor.commands.setPlaceholder('Write something')
+editor.commands.setCharacterLimit(500)
+editor.commands.setCharacterLimit(null)
+```
+
+`setCharacterLimit()` keeps existing content when you lower the limit. Pass `null` or `0` to remove the limit.
+
+## Other changes
+
+- `editor.registerPlugin()` accepts a single plugin or an array of plugins.
+- Packages target ES2022 instead of ES2019. Environments without ES2022 syntax must transpile the packages.
+- Supported browsers are the last three major versions of Chrome, Safari, and Firefox.
+
+## Next steps
+
+- Read [What's new in 4.0](/docs/v4/resources/whats-new) for the release highlights.
+- See the [Editor Instance API](/docs/v4/editor/api/editor) and [Events](/docs/v4/editor/api/events) for the new lifecycle APIs.
+- Follow the [Vue installation guide](/docs/v4/editor/getting-started/install/vue) for the renamed package.
