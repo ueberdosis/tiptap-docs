@@ -11,7 +11,8 @@ export type DemoBridgeEvent =
   | { type: 'ready'; tabs: Framework[]; tab: Framework }
   | { type: 'source'; tab: Framework; files: DemoFile[] }
   | { type: 'document'; tab: Framework; json: DemoDocument; edited: boolean }
-  | { type: 'height'; height: number };
+  /** `fillsFrame`: the demo has no height of its own and takes the frame's. */
+  | { type: 'height'; height: number; fillsFrame: boolean };
 
 export type DemoFrameHandle = {
   /** Replaces the demo's document, without reloading the frame. */
@@ -95,7 +96,11 @@ export function DemoFrame({
       }
 
       if (message.type === 'height' && typeof message.height === 'number') {
-        callbacks.current.onBridge?.({ type: 'height', height: message.height });
+        callbacks.current.onBridge?.({
+          type: 'height',
+          height: message.height,
+          fillsFrame: message.fillsFrame === true,
+        });
       }
 
       if (message.type === 'source') {
