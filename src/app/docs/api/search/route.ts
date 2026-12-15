@@ -1,6 +1,8 @@
 import { basename, extname } from 'node:path';
 import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb';
 import { type AdvancedIndex, createSearchAPI } from 'fumadocs-core/search/server';
+import { after } from 'next/server';
+import { isSearchLogEnabled, logSearch } from '@/lib/search/log';
 import { matchesPerPage, rankingPlugin } from '@/lib/search/ranking';
 import { isPackageChangelog, source, v2Source } from '@/lib/source';
 import type { VersionName } from '@/lib/versions';
@@ -27,8 +29,27 @@ function versionIndexes(docs: typeof source | typeof v2Source, tag: VersionName)
     }));
 }
 
-export const { GET } = createSearchAPI('advanced', {
+const search = createSearchAPI('advanced', {
   indexes: [...versionIndexes(source, 'latest'), ...versionIndexes(v2Source, 'v2')],
   plugins: [rankingPlugin],
   search: { groupBy: { properties: ['page_id'], maxResult: matchesPerPage } },
 });
+
+/** The Fumadocs search response, unchanged. Logs the search after the response is sent. */
+export async function GET(request: Request) {
+  const response = await search.GET(request);
+  if (!isSearchLogEnabled()) return response;
+
+  const copy = response.clone();
+  after(async () => {
+    const url = new URL(request.url);
+    await logSearch({
+      headers: request.headers,
+      host: url.host,
+      query: url.searchParams.get('query'),
+      tag: url.searchParams.get('tag'),
+      results: await copy.json().catch(() => null),
+    });
+  });
+  return response;
+}

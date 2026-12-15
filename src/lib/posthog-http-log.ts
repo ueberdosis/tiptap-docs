@@ -1,5 +1,13 @@
 import type { NextRequest } from 'next/server';
-import { docsRoute, isProductionSite } from '@/lib/shared';
+import {
+  createDistinctId,
+  firstValue,
+  getClientIp,
+  getPostHogConfig,
+  getRequestHost,
+  sendPostHogEvent,
+} from '@/lib/posthog-server';
+import { docsRoute } from '@/lib/shared';
 
 /**
  * Server-side `$http_log` events for PostHog: one event per document a client asks for.
@@ -9,19 +17,11 @@ import { docsRoute, isProductionSite } from '@/lib/shared';
  * keyed hash with a random in-memory key that changes each UTC day. Query strings are removed
  * from `$current_url` and `$referrer`. No person profiles are created.
  *
- * Sends only on the production site, when `POSTHOG_API_KEY` is set (read at runtime).
- * `POSTHOG_HOST` defaults to PostHog EU.
+ * Sends only when `getPostHogConfig()` returns a config.
  */
-
-const CAPTURE_TIMEOUT_MS = 3000;
-const DEFAULT_POSTHOG_HOST = 'https://eu.i.posthog.com';
 
 /** Text files that crawlers and agents fetch. */
 const LOGGED_FILES = /^(llms\.txt|llms-full\.txt|robots\.txt|sitemap\.xml)$/;
-
-function firstValue(header: string | null) {
-  return header?.split(',')[0]?.trim() || null;
-}
 
 /**
  * True for a `GET` of a document: a page, a `.md` file or a text file in `LOGGED_FILES`.
@@ -42,14 +42,6 @@ export function shouldLogRequest(request: NextRequest) {
 
   const name = pathname.slice(pathname.lastIndexOf('/') + 1);
   return !name.includes('.') || name.endsWith('.md') || LOGGED_FILES.test(name);
-}
-
-function getClientIp(headers: Headers) {
-  return (
-    firstValue(headers.get('x-forwarded-for')) ??
-    firstValue(headers.get('x-real-ip')) ??
-    firstValue(headers.get('cf-connecting-ip'))
-  );
 }
 
 /**
@@ -80,40 +72,15 @@ function anonymizeIp(ip: string | null) {
   return `${groups.slice(0, 3).join(':')}::`;
 }
 
-/**
- * HMAC key for client ids: random, non-extractable, held only in memory and replaced at the
- * first request of each UTC day. Ids can't be traced back to an IP or linked across days.
- * Each process has its own key, so a restart or a second replica gives a client a new id.
- */
-let dailyKey: { day: string; key: Promise<CryptoKey> } | null = null;
-
-function getDailyKey() {
-  const day = new Date().toISOString().slice(0, 10);
-  if (dailyKey?.day !== day) {
-    const key = crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    dailyKey = { day, key };
-  }
-  return dailyKey.key;
-}
-
-/** Per-client id for one day: HMAC of full IP, host and user agent. */
-async function createDistinctId(ip: string, host: string, userAgent: string) {
-  const data = new TextEncoder().encode(`${ip}|${host}|${userAgent}`);
-  const digest = await crypto.subtle.sign('HMAC', await getDailyKey(), data);
-  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-  return `http_log_${hex.slice(0, 32)}`;
-}
-
 /** Removes the query string from a URL and keeps the rest, including a malformed URL, as is. */
 function stripQuery(url: string) {
   return url.replace(/^([^?#]*)\?[^#]*/, '$1');
 }
 
-async function buildHttpLogEvent(request: NextRequest, apiKey: string) {
+async function buildHttpLogEvent(request: NextRequest) {
   const { headers, nextUrl } = request;
 
-  // Behind a reverse proxy the request carries the internal host; the forwarded one is public.
-  const host = firstValue(headers.get('x-forwarded-host')) ?? headers.get('host') ?? nextUrl.host;
+  const host = getRequestHost(headers, nextUrl.host);
   const protocol =
     firstValue(headers.get('x-forwarded-proto')) ?? nextUrl.protocol.replace(':', '');
   const { pathname } = nextUrl;
@@ -125,7 +92,6 @@ async function buildHttpLogEvent(request: NextRequest, apiKey: string) {
   const referrer = rawReferrer ? stripQuery(rawReferrer) : null;
 
   return {
-    api_key: apiKey,
     event: '$http_log',
     distinct_id: await createDistinctId(fullIp ?? '', host, userAgent),
     timestamp: new Date().toISOString(),
@@ -149,34 +115,16 @@ async function buildHttpLogEvent(request: NextRequest, apiKey: string) {
  * status code.
  */
 export async function captureHttpLog(request: NextRequest, extraProperties?: object) {
-  const apiKey = process.env.POSTHOG_API_KEY;
-  if (!isProductionSite || !apiKey) return;
-  const postHogHost = (process.env.POSTHOG_HOST || DEFAULT_POSTHOG_HOST).replace(/\/+$/, '');
+  const config = getPostHogConfig();
+  if (!config) return;
 
-  let body: string;
+  let event: Awaited<ReturnType<typeof buildHttpLogEvent>>;
   try {
-    const event = await buildHttpLogEvent(request, apiKey);
+    event = await buildHttpLogEvent(request);
     Object.assign(event.properties, extraProperties);
-    body = JSON.stringify(event);
   } catch {
     return;
   }
 
-  let response: Response;
-  try {
-    response = await fetch(`${postHogHost}/i/v0/e/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-      signal: AbortSignal.timeout(CAPTURE_TIMEOUT_MS),
-    });
-  } catch (error) {
-    const name = error instanceof Error ? error.name : 'unknown error';
-    console.warn(`[posthog] $http_log capture request failed: ${name}`);
-    return;
-  }
-
-  if (!response.ok) {
-    console.warn(`[posthog] $http_log capture rejected with status ${response.status}`);
-  }
+  await sendPostHogEvent(config, event);
 }
