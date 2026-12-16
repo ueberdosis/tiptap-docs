@@ -33,7 +33,7 @@ Open a pull request into `main`. In it:
 - Say what you changed and why.
 - If the change documents a change in the [Tiptap repository](https://github.com/ueberdosis/tiptap), link that pull request.
 - Link related issues or discussions.
-- Name any check you didn't run, and why.
+- Name only the checks you didn't run, and why. Don't list checks that passed.
 
 A maintainer reviews it. A new component, a custom layout or a new dependency needs a maintainer's approval first. Open an issue to ask before you build one.
 
