@@ -303,9 +303,8 @@ export function CardFilterRoot({
               ))}
             </div>
             <div className="ms-auto flex items-center gap-2 text-sm text-fd-muted-foreground">
-              <span aria-live="polite">
-                {visibleCount} of {total}
-              </span>
+              {/* Items report after hydration, so the server HTML has no count yet. */}
+              <span aria-live="polite">{total > 0 && `${visibleCount} of ${total}`}</span>
               {isFiltered && (
                 <button
                   type="button"
