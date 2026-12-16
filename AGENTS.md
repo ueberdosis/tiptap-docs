@@ -83,7 +83,7 @@ pnpm types:check
 pnpm build
 ```
 
-Also run `pnpm test:search` when you change search. Report any check you didn't run, and why.
+Also run `pnpm test:search` when you change search. In the pull request, name only the checks you didn't run, and why. Don't list checks that passed.
 
 ## Writing
 
