@@ -6,9 +6,12 @@ import { ExternalLink } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { DemoViewer, type DemoViewerProps } from '@/components/demo-viewer/demo-viewer';
 import { cn } from '@/lib/cn';
-import { useDemoBaseUrl } from '@/lib/demo-urls';
+import { useDemoBaseUrl, useIsV2 } from '@/lib/demo-urls';
 
-/** Shows every demo in the demo viewer, except `external` demos and demos with `captionActions`. */
+/**
+ * Shows every demo of the latest docs in the demo viewer, except `external` demos and demos with
+ * `captionActions`. The v2 demo pages do not send their code and height, so v2 keeps the iframe.
+ */
 const demoViewer = process.env.NEXT_PUBLIC_DEMO_VIEWER === 'true';
 
 export type CodeDemoProps = {
@@ -31,7 +34,7 @@ export type CodeDemoProps = {
   caption?: ReactNode;
   /** Actions at the right of the caption box. */
   captionActions?: ReactNode;
-  /** Shows the demo in the demo viewer. */
+  /** Shows the demo in the demo viewer, or not, whatever the site's default is. */
   viewer?: boolean;
 } & Pick<
   DemoViewerProps,
@@ -92,15 +95,17 @@ export function CodeDemo({
   externalIcon,
   caption,
   captionActions,
-  viewer = demoViewer,
+  viewer,
   ...viewerProps
 }: CodeDemoProps) {
   const baseUrl = useDemoBaseUrl(isPro);
+  const isV2 = useIsV2();
+  const showsViewer = viewer ?? (demoViewer && !isV2);
   const url = src || baseUrl + path;
   const heightClass = isSmall ? 'h-60' : isLarge ? 'h-[70vh] md:h-160' : 'h-96';
   const hasCaption = Boolean(caption || captionActions);
 
-  if (viewer && !external && !captionActions) {
+  if (showsViewer && !external && !captionActions) {
     return (
       <DemoViewer
         path={path}

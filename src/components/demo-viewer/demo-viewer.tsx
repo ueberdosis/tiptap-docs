@@ -29,7 +29,14 @@ import {
 } from 'react';
 import { cn } from '@/lib/cn';
 import { useDemoBaseUrl } from '@/lib/demo-urls';
-import { ControlButton, ControlLink, Divider, Segmented } from './controls';
+import {
+  ControlButton,
+  ControlLink,
+  ControlMenu,
+  ControlMenuItem,
+  Divider,
+  Segmented,
+} from './controls';
 import { DemoCode } from './demo-code';
 import {
   type DemoBridgeEvent,
@@ -66,8 +73,9 @@ export type DemoViewerProps = {
   /** A fixed height of 70vh, at most 31rem, unless `height` is set. */
   isLarge?: boolean;
   /**
-   * `auto` (the default) follows the demo's own height, up to `maxHeight`. A number (pixels) or a
-   * CSS length fixes it. Demo pages without the bridge get 24rem.
+   * `auto` (the default) follows the demo's own height, up to `maxHeight`. A demo that fills its
+   * frame gets `maxHeight`. A number (pixels) or a CSS length fixes it. Demo pages without the
+   * bridge get 24rem.
    */
   height?: 'auto' | number | string;
   /** The most `auto` grows to, in pixels. */
@@ -86,7 +94,10 @@ export type DemoViewerProps = {
   themes?: boolean;
   /** A desktop / tablet / phone width switch, for demos of responsive UI. */
   sizes?: boolean;
-  /** The Expand button, which opens the demo large over the page with its code beside it. On unless `false`. */
+  /**
+   * The Expand button, which opens the demo large over the page. Its code is beside it when the
+   * code shows on the page. On unless `false`.
+   */
   expand?: boolean;
   /** A short line at the left of the bar, for a demo without code. */
   caption?: ReactNode;
@@ -167,7 +178,7 @@ export function DemoViewer({
   const [files, setFiles] = useState<Partial<Record<Framework, DemoFile[]>>>({});
   const [doc, setDoc] = useState<{ json: DemoDocument; edited: boolean } | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
-  // Expanded has its own view, and opens on both.
+  // Expanded has its own view, and opens with the code when the code shows on the page.
   const [expandedView, setExpandedView] = useState<View>('both');
   const [contentHeight, setContentHeight] = useState<number | null>(null);
   const storedHeight = useStoredHeight(id);
@@ -221,8 +232,9 @@ export function DemoViewer({
       setBridge({ state: 'ready', tabs: event.tabs, tab: event.tab });
     }
     if (event.type === 'height') {
-      setContentHeight(event.height);
-      storeHeight(id, event.height);
+      const demoHeight = event.fillsFrame ? maxHeight : event.height;
+      setContentHeight(demoHeight);
+      storeHeight(id, demoHeight);
     }
     if (event.type === 'source') {
       setFiles((previous) => ({ ...previous, [event.tab]: event.files }));
@@ -276,7 +288,7 @@ export function DemoViewer({
   });
 
   const openExpanded = () => {
-    setExpandedView('both');
+    setExpandedView(view === 'preview' ? 'preview' : 'both');
     expandedEdited.current = false;
     setIsExpanded(true);
   };
@@ -422,26 +434,10 @@ export function DemoViewer({
           </Segmented>
         ) : null}
         <div className="flex items-center gap-0.5">
-          <ControlButton label="Reset" tooltip="Reload the demo" onClick={reset}>
-            <RotateCcwIcon />
-          </ControlButton>
-          {!src ? (
-            <ControlButton
-              label={linkCopied ? 'Copied' : 'Copy link'}
-              tooltip="Copy a link to the demo as shown"
-              onClick={copyLink}
-              aria-live="polite"
-            >
-              {linkCopied ? <CheckIcon /> : <LinkIcon />}
-              {linkCopied ? <span>Copied</span> : null}
-            </ControlButton>
-          ) : null}
-          {/* The icon actions, then the ones that open the demo elsewhere. */}
-          <Divider />
           {inExpanded || !hasExpand ? null : (
             <ControlButton
               label="Expand"
-              tooltip="Open large, with the code beside it"
+              tooltip={view === 'preview' ? 'Open large' : 'Open large, with the code beside it'}
               onClick={openExpanded}
             >
               <ExpandIcon />
@@ -459,6 +455,18 @@ export function DemoViewer({
             <ExternalLinkIcon />
             <span className="max-sm:hidden">New tab</span>
           </ControlLink>
+          <ControlMenu label="More actions">
+            <ControlMenuItem onClick={reset}>
+              <RotateCcwIcon />
+              Reset demo
+            </ControlMenuItem>
+            {!src ? (
+              <ControlMenuItem keepsOpen onClick={copyLink}>
+                {linkCopied ? <CheckIcon /> : <LinkIcon />}
+                <span aria-live="polite">{linkCopied ? 'Copied' : 'Copy link'}</span>
+              </ControlMenuItem>
+            ) : null}
+          </ControlMenu>
           {inExpanded ? (
             <>
               <Divider />
@@ -517,7 +525,7 @@ export function DemoViewer({
           className={
             view === 'code'
               ? 'pointer-events-none absolute inset-x-0 top-0 opacity-0'
-              : 'relative overflow-hidden rounded-xl border bg-white'
+              : 'relative overflow-hidden rounded-xl border bg-white shadow-md'
           }
         >
           <div

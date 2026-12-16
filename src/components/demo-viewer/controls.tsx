@@ -1,7 +1,15 @@
 'use client';
 
+import { Menu } from '@base-ui/react/menu';
 import { Tooltip } from '@base-ui/react/tooltip';
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactElement, ReactNode } from 'react';
+import { EllipsisIcon } from 'lucide-react';
+import type {
+  AnchorHTMLAttributes,
+  ButtonHTMLAttributes,
+  MouseEventHandler,
+  ReactElement,
+  ReactNode,
+} from 'react';
 import { cn } from '@/lib/cn';
 
 const controlClass = cn(
@@ -112,6 +120,53 @@ export function ControlLink({
         </a>
       }
     />
+  );
+}
+
+/** The bar's menu for the actions readers need less often. */
+export function ControlMenu({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Menu.Root modal={false}>
+      <Menu.Trigger
+        aria-label={label}
+        className={cn(
+          controlClass,
+          'text-fd-muted-foreground hover:bg-fd-accent hover:text-fd-accent-foreground',
+          'data-popup-open:bg-fd-accent data-popup-open:text-fd-accent-foreground',
+        )}
+      >
+        <EllipsisIcon />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={6} className="z-50">
+          <Menu.Popup className="flex w-40 flex-col rounded-xl border bg-fd-popover p-1 text-fd-popover-foreground text-sm shadow-lg outline-none origin-(--transform-origin) transition-[opacity,scale] duration-150 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none">
+            {children}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+/** An action in a `ControlMenu`: an icon and a short label. */
+export function ControlMenuItem({
+  keepsOpen,
+  onClick,
+  children,
+}: {
+  /** Leaves the menu open after the click, for an action that shows its result in the item. */
+  keepsOpen?: boolean;
+  onClick: MouseEventHandler;
+  children: ReactNode;
+}) {
+  return (
+    <Menu.Item
+      closeOnClick={!keepsOpen}
+      onClick={onClick}
+      className="flex cursor-pointer min-h-8 items-center gap-2 rounded-lg px-2.5 py-1.5 outline-none data-highlighted:bg-fd-accent data-highlighted:text-fd-accent-foreground [&_svg]:size-4 [&_svg]:text-fd-muted-foreground"
+    >
+      {children}
+    </Menu.Item>
   );
 }
 
