@@ -6,6 +6,9 @@ import { Menu } from '@base-ui/react/menu';
  * on every Fumadocs update.
  *
  * Changes:
+ * - The hover fill is CSS on each row, without a transition. The original has one block that glides
+ *   from row to row. It trails behind the mouse, and Firefox can take it as the scroll anchor and
+ *   scroll the list after it.
  * - `Folder`: a folder without an index page but with a `target` (`TargetFolder`) shows a link to
  *   `target` that also folds the folder open. The link is never marked active.
  * - `TabsMenu`: the tabs are also plain links in the server HTML, hidden from view, screen readers
@@ -61,18 +64,19 @@ import { FoldAllButton, FoldAllProvider, FolderState, useFoldDefault } from './s
 import { FolderKey, useChildKey } from './sidebar-remember-open';
 
 /**
- * the hover fill comes from the gliding block of `SidebarItems`.
+ * The transparent border keeps a gap between the fills of neighboring rows.
  * `ps-5` leaves room for the fold arrow, so titles line up with and without one.
  * The focus ring is inset, because a folder's content clips what sticks out.
  */
 const itemVariants = cva(
-  'relative flex w-full items-center gap-3 rounded-lg border-y-2 border-transparent ps-5 pe-2.5 py-1.5 text-start wrap-anywhere outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fd-ring [&_svg]:size-4 [&_svg]:shrink-0',
+  'relative flex w-full items-center gap-3 rounded-lg border-y-2 border-transparent bg-clip-padding ps-5 pe-2.5 py-1.5 text-start wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fd-ring [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       active: {
-        // Clipped inside the transparent border, so the fill matches the hover block.
-        true: 'bg-fd-primary/10 bg-clip-padding text-fd-primary',
-        false: 'text-fd-foreground/85 hover:text-fd-accent-foreground',
+        true: 'bg-fd-primary/10 text-fd-primary',
+        // The fold-all button sits on the row, so the row keeps its fill under it.
+        false:
+          'text-fd-foreground/85 hover:bg-fd-accent/60 hover:text-fd-accent-foreground [&:has(+[data-fold-all]:hover)]:bg-fd-accent/60',
       },
     },
     defaultVariants: { active: false },
@@ -192,7 +196,7 @@ export function SidebarDrawer() {
           {aiChat && (
             <button
               type="button"
-              className={cn(itemVariants(), 'ps-2.5 hover:bg-fd-accent/60')}
+              className={cn(itemVariants(), 'ps-2.5')}
               onClick={() => {
                 setOpen(false);
                 aiChat.onOpenChange(true);
@@ -318,11 +322,7 @@ function SidebarItems() {
   const { menuItems } = useSpaciousLayout();
   const links = menuItems.filter((item) => item.type !== 'icon');
   return (
-    <div ref={follow} className="relative flex flex-col">
-      <div
-        aria-hidden
-        className="absolute top-0 left-0 py-0.5 rounded-lg bg-fd-accent/60 bg-clip-content opacity-0 pointer-events-none transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:transition-[translate,width,height,opacity]"
-      />
+    <div className="flex flex-col">
       {links.map((item, i) => (
         <SidebarLinkItem
           // biome-ignore lint/suspicious/noArrayIndexKey: same as the Fumadocs original
@@ -336,60 +336,6 @@ function SidebarItems() {
       </div>
     </div>
   );
-}
-
-/** a soft block glides to the item under the mouse or keyboard focus */
-function follow(area: HTMLDivElement | null) {
-  const block = area?.firstElementChild;
-  if (!area || !(block instanceof HTMLElement)) return;
-  let current: Element | null = null;
-  const show = (item: Element | null) => {
-    if (item === current) return;
-    block.style.transitionProperty = current ? '' : 'opacity';
-    current = item;
-    if (!item) {
-      block.style.opacity = '0';
-      return;
-    }
-    const rect = item.getBoundingClientRect();
-    const origin = area.getBoundingClientRect();
-    block.style.translate = `${rect.left - origin.left}px ${rect.top - origin.top}px`;
-    block.style.width = `${rect.width}px`;
-    block.style.height = `${rect.height}px`;
-    block.style.opacity = item.matches('[data-active=true]') ? '0' : '1';
-  };
-  const itemOf = (target: EventTarget | null) => {
-    if (!(target instanceof Element)) return null;
-    // The fold-all button sits inside a row, so the row keeps its fill.
-    const foldAll = target.closest('[data-fold-all]');
-    return foldAll ? foldAll.previousElementSibling : target.closest('a[href], button');
-  };
-  const controller = new AbortController();
-  const { signal } = controller;
-  area.addEventListener(
-    'pointerover',
-    (e) => {
-      const item = itemOf(e.target);
-      if (item && e.pointerType === 'mouse') show(item);
-    },
-    { signal },
-  );
-  area.addEventListener('pointerleave', () => show(null), { signal });
-  area.addEventListener(
-    'focusin',
-    (e) => {
-      if (e.target instanceof Element && e.target.matches(':focus-visible')) show(itemOf(e.target));
-    },
-    { signal },
-  );
-  area.addEventListener(
-    'focusout',
-    () => {
-      if (!area.matches(':hover')) show(null);
-    },
-    { signal },
-  );
-  return () => controller.abort();
 }
 
 function SidebarSeparator({ className, ...props }: ComponentProps<typeof BaseSidebarSeparator>) {
