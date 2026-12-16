@@ -1,7 +1,7 @@
 'use client';
 
-import { Tooltip } from '@base-ui/react/tooltip';
 import type { ReactElement } from 'react';
+import { Tip } from '@/components/tip';
 import { cn } from '@/lib/cn';
 import type { PageTag } from '@/lib/page-schema';
 import {
@@ -18,23 +18,6 @@ const looks: Record<TagLook, string> = {
   primary: 'border-fd-primary/30 bg-fd-primary/10 text-fd-primary',
   warning: 'border-fd-warning/30 bg-fd-warning/10 text-fd-warning',
 };
-
-/** A tooltip above `trigger`, on hover and on keyboard focus. */
-function Tip({ text, trigger }: { text?: string; trigger: ReactElement }) {
-  if (!text) return trigger;
-  return (
-    <Tooltip.Root>
-      <Tooltip.Trigger delay={300} render={trigger} />
-      <Tooltip.Portal>
-        <Tooltip.Positioner side="top" sideOffset={6} className="z-50">
-          <Tooltip.Popup className="max-w-64 origin-(--transform-origin) rounded-md border bg-fd-popover px-2 py-1 text-xs text-fd-popover-foreground shadow-md transition-[opacity,scale] duration-150 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none">
-            {text}
-          </Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
-  );
-}
 
 function TagLabel({ text, look, tooltip, href }: Label) {
   const className = cn(
@@ -60,14 +43,12 @@ function TagLabel({ text, look, tooltip, href }: Label) {
 }
 
 /**
- * A small neutral label after a sidebar entry's title, for example "Paid". Hidden in the page
+ * A small quiet label after a sidebar entry's title, for example "Paid". Hidden in the page
  * panel, where breadcrumbs and previous/next links reuse the entry's name.
  */
 export function SidebarLabel({ children }: { children: string }) {
   return (
-    <span
-      className={cn(label, looks.neutral, 'shrink-0 py-0 font-normal in-[#nd-page-panel]:hidden')}
-    >
+    <span className="shrink-0 rounded-md border px-1 text-[0.6875rem]/4 font-normal text-fd-muted-foreground/90 dark:in-[#nd-sidebar]:text-fd-muted-foreground/80 in-[a[data-active=true]]:border-fd-primary/30 in-[a[data-active=true]]:text-fd-primary! in-[#nd-page-panel]:hidden">
       {children}
     </span>
   );

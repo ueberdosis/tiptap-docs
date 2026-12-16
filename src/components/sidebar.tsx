@@ -13,6 +13,13 @@ import { Menu } from '@base-ui/react/menu';
  *   `target` that also folds the folder open. The link is never marked active.
  * - `TabsMenu`: the tabs are also plain links in the server HTML, hidden from view, screen readers
  *   and the Tab key.
+ * - `Folder`: a `section` folder shows as a small gray title that folds its entries. Its
+ *   entries keep the look of top-level entries.
+ * - Fold arrows sit left of the title, as in a file tree. Folder links say `aria-expanded`.
+ * - The active entry has the same box as the hover fill, without Fumadocs' extra line.
+ * - A top-level folder with folders inside has a "Collapse subfolders" or "Expand subfolders"
+ *   button in its row (`sidebar-fold.tsx`).
+ * - Folders remember their open state for the visit (`sidebar-remember-open.tsx`).
  */
 import { ScrollArea } from '@base-ui/react/scroll-area';
 import { useTranslations } from '@fuma-translate/react';
@@ -53,23 +60,36 @@ import {
 import { type ComponentProps, type ReactNode, useEffect } from 'react';
 import { cn } from '@/lib/cn';
 import type { TargetFolder } from '@/lib/navigation';
+import { FoldAllButton, FoldAllProvider, FolderState, useFoldDefault } from './sidebar-fold';
+import { FolderKey, useChildKey } from './sidebar-remember-open';
 
-/** The transparent border keeps a gap between the hover fills of neighboring rows. */
+/**
+ * The transparent border keeps a gap between the fills of neighboring rows.
+ * `ps-5` leaves room for the fold arrow, so titles line up with and without one.
+ * The focus ring is inset, because a folder's content clips what sticks out.
+ */
 const itemVariants = cva(
-  'relative flex w-full items-center gap-3 rounded-lg px-2.5 text-start wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-fd-ring [&_svg]:size-4 [&_svg]:shrink-0',
+  'relative flex w-full items-center gap-3 rounded-lg border-y-2 border-transparent bg-clip-padding ps-5 pe-2.5 py-1.5 text-start wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fd-ring [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       active: {
-        true: 'py-2 bg-fd-primary/10 text-fd-primary',
+        true: 'bg-fd-primary/10 text-fd-primary',
+        // The fold-all button sits on the row, so the row keeps its fill under it.
         false:
-          'border-y-2 border-transparent bg-clip-padding py-1.5 text-fd-muted-foreground hover:bg-fd-accent/60 hover:text-fd-accent-foreground',
+          'text-fd-foreground/85 hover:bg-fd-accent/60 hover:text-fd-accent-foreground [&:has(+[data-fold-all]:hover)]:bg-fd-accent/60',
       },
     },
     defaultVariants: { active: false },
   },
 );
 
-const activeLine = <span className="absolute -start-1 inset-y-2 w-px bg-fd-primary" />;
+/**
+ * Fumadocs' fold arrow (`[data-icon]`), moved into the row's left padding.
+ * The padding makes it 24px to click, since a near miss on a folder link opens the page. The
+ * padding is even on all sides, since a closed arrow is the same icon turned around its center.
+ */
+const arrowLeft =
+  '[&>[data-icon]]:absolute [&>[data-icon]]:start-0 [&>[data-icon]]:ms-0 [&>[data-icon]]:box-content [&>[data-icon]]:size-3 [&>[data-icon]]:p-1.5 [&>[data-icon]]:text-fd-muted-foreground/70 dark:in-[#nd-sidebar]:[&>[data-icon]]:text-fd-muted-foreground/60 [&>[data-icon]]:stroke-[2.75]';
 
 export type SidebarProviderProps = Omit<BaseSidebarProviderProps, 'collapsible'>;
 
@@ -176,7 +196,7 @@ export function SidebarDrawer() {
           {aiChat && (
             <button
               type="button"
-              className={itemVariants()}
+              className={cn(itemVariants(), 'ps-2.5')}
               onClick={() => {
                 setOpen(false);
                 aiChat.onOpenChange(true);
@@ -322,6 +342,7 @@ function SidebarSeparator({ className, ...props }: ComponentProps<typeof BaseSid
   const depth = useFolderDepth();
   return (
     <BaseSidebarSeparator
+      data-separator
       className={cn(
         'mb-1.5 px-2.5 text-xs font-medium text-fd-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0',
         depth > 0 && 'mt-4 first:mt-1',
@@ -332,54 +353,47 @@ function SidebarSeparator({ className, ...props }: ComponentProps<typeof BaseSid
   );
 }
 
-function SidebarItem({
-  active,
-  className,
-  children,
-  ...props
-}: ComponentProps<typeof BaseSidebarItem>) {
-  const depth = useFolderDepth();
+function SidebarItem({ active, className, ...props }: ComponentProps<typeof BaseSidebarItem>) {
   return (
-    <BaseSidebarItem active={active} className={cn(itemVariants({ active }), className)} {...props}>
-      {active && depth > 0 && activeLine}
-      {children}
-    </BaseSidebarItem>
+    <BaseSidebarItem
+      active={active}
+      className={cn(itemVariants({ active }), className)}
+      {...props}
+    />
   );
 }
 
-function SidebarFolderTrigger(props: ComponentProps<typeof BaseSidebarFolderTrigger>) {
+function SidebarFolderTrigger({
+  className,
+  ...props
+}: ComponentProps<typeof BaseSidebarFolderTrigger>) {
   return (
-    <BaseSidebarFolderTrigger
-      {...props}
-      className={cn(itemVariants(), '[&>[data-icon]]:size-3.5')}
-    />
+    <BaseSidebarFolderTrigger {...props} className={cn(itemVariants(), arrowLeft, className)} />
   );
 }
 
 function SidebarFolderLink({
   active,
   className,
-  children,
   ...props
 }: ComponentProps<typeof BaseSidebarFolderLink>) {
-  const depth = useFolderDepth();
+  const open = useFolder()?.open;
   return (
     <BaseSidebarFolderLink
       active={active}
-      className={cn(itemVariants({ active }), '[&>[data-icon]]:size-3.5', className)}
+      aria-expanded={open}
+      className={cn(itemVariants({ active }), arrowLeft, className)}
       {...props}
-    >
-      {active && depth > 1 && activeLine}
-      {children}
-    </BaseSidebarFolderLink>
+    />
   );
 }
 
 function SidebarFolderContent({
   children,
   active,
+  section = false,
   ...props
-}: ComponentProps<typeof BaseSidebarFolderContent> & { active?: boolean }) {
+}: ComponentProps<typeof BaseSidebarFolderContent> & { active?: boolean; section?: boolean }) {
   const setOpen = useFolder()?.setOpen;
   const pathname = usePathname();
   const activePath = active ? pathname : undefined;
@@ -388,6 +402,14 @@ function SidebarFolderContent({
     if (activePath) setOpen?.(true);
   }, [activePath, setOpen]);
 
+  // A section's entries keep the look of top-level entries: no indent, no line.
+  if (section) {
+    return (
+      <BaseSidebarFolderContent {...props} className="flex flex-col">
+        {children}
+      </BaseSidebarFolderContent>
+    );
+  }
   return (
     <BaseSidebarFolderContent {...props} className="relative flex flex-col ms-3 ps-1">
       <span className="absolute start-0 inset-y-1 w-px bg-fd-border" />
@@ -401,11 +423,34 @@ function normalize(url: string) {
   return url.length > 1 && url.endsWith('/') ? url.slice(0, -1) : url;
 }
 
-/** The default Fumadocs folder, plus a link for a folder with a `target`. */
+/**
+ * Lighter than the entries, so the section title stands back, at 4.5:1 contrast or more.
+ * Fumadocs' muted color is brighter in `#nd-sidebar` than in the phone drawer in dark mode, so the
+ * opacities differ there, here and for the arrow and the labels.
+ * The row keeps an entry's height (36px with `text-sm`), so it is as easy to click.
+ */
+const sectionTitle =
+  'min-h-9 text-xs font-normal text-fd-muted-foreground/82 dark:text-fd-muted-foreground/85 dark:in-[#nd-sidebar]:text-fd-muted-foreground/70 hover:text-fd-foreground dark:hover:text-fd-foreground dark:in-[#nd-sidebar]:hover:text-fd-foreground';
+
+/**
+ * An open section hides its arrow, so the title reads as a heading. With a mouse, the arrow shows
+ * while the row or its fold-all button is hovered or has keyboard focus. Its place stays, so the
+ * title doesn't move. Without hover it always shows.
+ */
+const sectionArrow =
+  '[@media(hover:hover)]:[&[data-panel-open]:not(:hover,:focus-visible,:has(+[data-fold-all]:is(:hover,:focus-visible)))>[data-icon]]:opacity-0';
+
+/** The default Fumadocs folder, plus a link for a folder with a `target`, and sections. */
 function Folder({ item, children }: { item: PageTree.Folder; children: ReactNode }) {
   const pathname = usePathname();
   const path = useTreePath();
-  const { target } = item as TargetFolder;
+  const { title, target, section = false } = item as TargetFolder;
+  const key = useChildKey(title);
+  const { defaultOpen, openForPage } = useFoldDefault(key, item.defaultOpen);
+  const holdsPage = openForPage && path.includes(item);
+  const topLevel = useFolderDepth() === 0;
+  // Only an entry with folders inside has something to collapse or expand.
+  const foldsAll = topLevel && item.children.some((child) => child.type === 'folder');
   let head: ReactNode;
   if (item.index) {
     head = (
@@ -427,21 +472,49 @@ function Folder({ item, children }: { item: PageTree.Folder; children: ReactNode
     );
   } else {
     head = (
-      <SidebarFolderTrigger>
+      <SidebarFolderTrigger className={cn(section && [sectionTitle, sectionArrow])}>
         {item.icon}
         {item.name}
       </SidebarFolderTrigger>
     );
   }
+  const content = (
+    <SidebarFolderContent active={holdsPage} section={section}>
+      {children}
+    </SidebarFolderContent>
+  );
   return (
-    <SidebarFolder
-      collapsible={item.collapsible}
-      active={path.includes(item)}
-      defaultOpen={item.defaultOpen}
-    >
-      {head}
-      <SidebarFolderContent active={path.includes(item)}>{children}</SidebarFolderContent>
-    </SidebarFolder>
+    <FolderKey value={key}>
+      <SidebarFolder
+        collapsible={item.collapsible}
+        active={holdsPage}
+        defaultOpen={defaultOpen}
+        data-entry={topLevel || undefined}
+        data-subfolder={!topLevel || undefined}
+        // After a divider, the divider's own margins space the section, so the line sits halfway
+        // between the entries above and below it.
+        className={cn(
+          topLevel && 'group/entry',
+          section && 'mt-6 first:mt-0 [[data-separator]+&]:mt-0',
+        )}
+      >
+        <FolderState />
+        {foldsAll ? (
+          <FoldAllProvider>
+            <div className="group/row relative">
+              {head}
+              <FoldAllButton title={title} />
+            </div>
+            {content}
+          </FoldAllProvider>
+        ) : (
+          <>
+            {head}
+            {content}
+          </>
+        )}
+      </SidebarFolder>
+    </FolderKey>
   );
 }
 
