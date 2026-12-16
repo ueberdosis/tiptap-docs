@@ -4,19 +4,17 @@
 import { usePathname } from 'fumadocs-core/framework';
 import { useFolder } from 'fumadocs-ui/components/sidebar/base';
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from 'lucide-react';
-import {
-  createContext,
-  type MouseEvent,
-  type ReactNode,
-  use,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
 import { FolderKey, forgetBelow, rememberedFolder, rememberFolder } from './sidebar-remember-open';
+import { Tip } from './tip';
 
 type FoldAction = 'collapse' | 'expand';
 type FoldAll = { action: FoldAction | null; count: number };
+
+/** Whether a folder inside the top-level entry around `button` is open. */
+function hasOpenFolder(button: HTMLButtonElement) {
+  return Boolean(button.closest('[data-entry]')?.querySelector('[data-subfolder][data-open]'));
+}
 
 const FoldSignal = createContext<FoldAll>({ action: null, count: 0 });
 const SetFoldSignal = createContext<(action: FoldAction) => void>(() => {});
@@ -90,7 +88,8 @@ export function FolderState() {
  * open, and expands otherwise. It also opens the entry itself.
  *
  * The entry carries `group/entry` and `data-entry`, the folders inside `data-subfolder`. Base UI
- * sets `data-open` on an open folder, so the button needs no state of its own to know what it does.
+ * sets `data-open` on an open folder, so the icon needs no state. The tooltip sits outside the entry,
+ * so its text is read when the pointer or the focus arrives.
  *
  * With a mouse it shows on hover or keyboard focus. Until then it takes no clicks, so a tap there
  * reaches the row. Without hover it always shows.
@@ -99,35 +98,32 @@ export function FoldAllButton({ title }: { title: string }) {
   const fold = use(SetFoldSignal);
   const setOpen = useFolder()?.setOpen;
   const key = use(FolderKey);
-  const onClick = (event: MouseEvent<HTMLButtonElement>) => {
-    const openInside = event.currentTarget
-      .closest('[data-entry]')
-      ?.querySelector('[data-subfolder][data-open]');
-    forgetBelow(key);
-    setOpen?.(true);
-    fold(openInside ? 'collapse' : 'expand');
-  };
-  return (
+  const [tip, setTip] = useState('Expand all');
+  const readTip = (button: HTMLButtonElement) =>
+    setTip(hasOpenFolder(button) ? 'Collapse all' : 'Expand all');
+  const button = (
     <button
       type="button"
       data-fold-all
-      onClick={onClick}
+      onPointerEnter={(event) => readTip(event.currentTarget)}
+      onFocus={(event) => readTip(event.currentTarget)}
+      onClick={(event) => {
+        const action = hasOpenFolder(event.currentTarget) ? 'collapse' : 'expand';
+        forgetBelow(key);
+        setOpen?.(true);
+        fold(action);
+      }}
       className="absolute inset-y-0 end-1 my-auto size-6 rounded-md text-fd-muted-foreground opacity-0 pointer-events-none outline-none transition-[color,background-color,opacity] motion-reduce:transition-none hover:bg-fd-accent hover:text-fd-accent-foreground focus-visible:ring-2 focus-visible:ring-fd-ring focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover/row:opacity-100 group-hover/row:pointer-events-auto [@media(hover:none)]:size-9 [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto [&_svg]:size-3.5"
     >
-      <span
-        title={`Collapse all in ${title}`}
-        className="hidden size-full place-items-center group-has-[[data-subfolder][data-open]]/entry:grid"
-      >
+      <span className="hidden size-full place-items-center group-has-[[data-subfolder][data-open]]/entry:grid">
         <ChevronsDownUpIcon aria-hidden />
         <span className="sr-only">Collapse all in {title}</span>
       </span>
-      <span
-        title={`Expand all in ${title}`}
-        className="grid size-full place-items-center group-has-[[data-subfolder][data-open]]/entry:hidden"
-      >
+      <span className="grid size-full place-items-center group-has-[[data-subfolder][data-open]]/entry:hidden">
         <ChevronsUpDownIcon aria-hidden />
         <span className="sr-only">Expand all in {title}</span>
       </span>
     </button>
   );
+  return <Tip text={tip} trigger={button} />;
 }

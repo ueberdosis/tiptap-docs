@@ -62,17 +62,17 @@ import { FolderKey, useChildKey } from './sidebar-remember-open';
 
 /**
  * the hover fill comes from the gliding block of `SidebarItems`.
- * `ps-6` leaves room for the fold arrow, so titles line up with and without one.
+ * `ps-5` leaves room for the fold arrow, so titles line up with and without one.
  * The focus ring is inset, because a folder's content clips what sticks out.
  */
 const itemVariants = cva(
-  'relative flex w-full items-center gap-3 rounded-lg border-y-2 border-transparent ps-6 pe-2.5 py-1.5 text-start wrap-anywhere outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fd-ring [&_svg]:size-4 [&_svg]:shrink-0',
+  'relative flex w-full items-center gap-3 rounded-lg border-y-2 border-transparent ps-5 pe-2.5 py-1.5 text-start wrap-anywhere outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fd-ring [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       active: {
         // Clipped inside the transparent border, so the fill matches the hover block.
         true: 'bg-fd-primary/10 bg-clip-padding text-fd-primary',
-        false: 'text-fd-muted-foreground hover:text-fd-accent-foreground',
+        false: 'text-fd-foreground/85 hover:text-fd-accent-foreground',
       },
     },
     defaultVariants: { active: false },
@@ -81,10 +81,11 @@ const itemVariants = cva(
 
 /**
  * Fumadocs' fold arrow (`[data-icon]`), moved into the row's left padding.
- * The padding makes it 24px to click, since a near miss on a folder link opens the page.
+ * The padding makes it 24px to click, since a near miss on a folder link opens the page. The
+ * padding is even on all sides, since a closed arrow is the same icon turned around its center.
  */
 const arrowLeft =
-  '[&>[data-icon]]:absolute [&>[data-icon]]:start-px [&>[data-icon]]:ms-0 [&>[data-icon]]:box-content [&>[data-icon]]:size-3 [&>[data-icon]]:p-1.5 [&>[data-icon]]:stroke-[2.75]';
+  '[&>[data-icon]]:absolute [&>[data-icon]]:start-0 [&>[data-icon]]:ms-0 [&>[data-icon]]:box-content [&>[data-icon]]:size-3 [&>[data-icon]]:p-1.5 [&>[data-icon]]:text-fd-muted-foreground/70 dark:in-[#nd-sidebar]:[&>[data-icon]]:text-fd-muted-foreground/60 [&>[data-icon]]:stroke-[2.75]';
 
 export type SidebarProviderProps = Omit<BaseSidebarProviderProps, 'collapsible'>;
 
@@ -477,11 +478,13 @@ function normalize(url: string) {
 }
 
 /**
- * Lighter than the entries, which share the muted color, so the section title stands back.
+ * Lighter than the entries, so the section title stands back, at 4.5:1 contrast or more.
+ * Fumadocs' muted color is brighter in `#nd-sidebar` than in the phone drawer in dark mode, so the
+ * opacities differ there, here and for the arrow and the labels.
  * The row keeps an entry's height (36px with `text-sm`), so it is as easy to click.
  */
 const sectionTitle =
-  'min-h-9 text-xs font-medium uppercase tracking-wide text-fd-muted-foreground/85 hover:text-fd-muted-foreground';
+  'min-h-9 text-xs font-normal uppercase tracking-wide text-fd-muted-foreground/82 dark:text-fd-muted-foreground/85 dark:in-[#nd-sidebar]:text-fd-muted-foreground/70 hover:text-fd-foreground dark:hover:text-fd-foreground dark:in-[#nd-sidebar]:hover:text-fd-foreground';
 
 /** The default Fumadocs folder, plus a link for a folder with a `target`, and sections. */
 function Folder({ item, children }: { item: PageTree.Folder; children: ReactNode }) {

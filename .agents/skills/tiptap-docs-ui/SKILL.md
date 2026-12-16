@@ -39,19 +39,19 @@ When you build a proposed part, remove its "(proposed)" marker in the same chang
 
 Fumadocs' `neutral` theme. `src/app/global.css` overrides `fd-primary`, `fd-ring` and, in light, `fd-muted-foreground`.
 
-| Token                                             | Use                                           | Our override                                          |
-| ------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------- |
-| `fd-background`                                   | Page                                          |                                                       |
-| `fd-foreground`                                   | Main text, headings                           |                                                       |
-| `fd-muted-foreground`                             | Secondary text, sidebar entries, descriptions | `#666666` in light, for 4.5:1 contrast on the sidebar |
-| `fd-card`                                         | Cards                                         |                                                       |
-| `fd-secondary`                                    | Labels, quiet buttons                         |                                                       |
-| `fd-accent`                                       | Hover and highlighted rows                    |                                                       |
-| `fd-popover`                                      | Menus, tooltips                               |                                                       |
-| `fd-border`                                       | All borders and lines                         |                                                       |
-| `fd-primary`                                      | Active entry, links, accents                  | `hsl(255 80% 56%)` light, `hsl(255 100% 82%)` dark    |
-| `fd-ring`                                         | Focus ring                                    | Lighter primary                                       |
-| `fd-warning`, `fd-error`, `fd-success`, `fd-info` | Status only                                   |                                                       |
+| Token                                             | Use                                          | Our override                                          |
+| ------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------- |
+| `fd-background`                                   | Page                                         |                                                       |
+| `fd-foreground`                                   | Main text, headings                          |                                                       |
+| `fd-muted-foreground`                             | Secondary text, sidebar labels, descriptions | `#525252` in light, for 4.5:1 contrast on the sidebar |
+| `fd-card`                                         | Cards                                        |                                                       |
+| `fd-secondary`                                    | Labels, quiet buttons                        |                                                       |
+| `fd-accent`                                       | Hover and highlighted rows                   |                                                       |
+| `fd-popover`                                      | Menus, tooltips                              |                                                       |
+| `fd-border`                                       | All borders and lines                        |                                                       |
+| `fd-primary`                                      | Active entry, links, accents                 | `hsl(255 80% 56%)` light, `hsl(255 100% 82%)` dark    |
+| `fd-ring`                                         | Focus ring                                   | Lighter primary                                       |
+| `fd-warning`, `fd-error`, `fd-success`, `fd-info` | Status only                                  |                                                       |
 
 Tints of a token use opacity: `bg-fd-primary/10`, `border-fd-primary/30`.
 
@@ -68,7 +68,7 @@ Text links in pages are underlined in the accent at 40%, full on hover (`#nd-pag
 | Input-like trigger, for example the area menu                       | `h-10`, `rounded-xl`, `border` (proposed)                                                             |
 | Popover                                                             | `rounded-2xl border bg-fd-popover p-1 shadow-lg` (proposed)                                           |
 | Compact control or trigger, for example `version-menu.tsx`          | `h-7 rounded-md px-1.5`                                                                               |
-| Tooltip, for example in `page-tags.tsx`                             | `rounded-md border bg-fd-popover px-2 py-1 text-xs shadow-md`                                         |
+| Tooltip, `Tip` in `tip.tsx`                                         | `rounded-md border bg-fd-popover px-2 py-1 text-xs shadow-md`                                         |
 | Label or tag                                                        | `rounded-md border px-1.5 py-0.5 text-xs font-medium`                                                 |
 | Text input, for example in `card-filter-client.tsx`                 | `h-9 rounded-lg border bg-fd-secondary/50 ps-2.5 text-sm`                                             |
 | Button group, for example `Segmented` in `demo-viewer/controls.tsx` | `rounded-lg bg-fd-muted p-0.5`                                                                        |
@@ -76,7 +76,8 @@ Text links in pages are underlined in the accent at 40%, full on hover (`#nd-pag
 | Divider in the sidebar                                              | `h-px`, `--sidebar-divider` in `global.css`, since `fd-border` is too faint on the frame              |
 | Body text in UI                                                     | `text-sm`                                                                                             |
 | Secondary line, label text                                          | `text-xs`                                                                                             |
-| Section title in the sidebar                                        | `text-xs font-medium uppercase`, `text-fd-muted-foreground/85`                                        |
+| Section title in the sidebar                                        | `text-xs uppercase`, `text-fd-muted-foreground/82`, dark `/70`, drawer `/85`                          |
+| Sidebar entry, fold arrow                                           | `text-fd-foreground/85`, arrow `text-fd-muted-foreground/70`, dark `/60`                              |
 | Text width on `full` pages                                          | `760px` for paragraphs, lists, headings and quotes. Cards, tables, code and demos take the full width |
 | Space around a block in a page                                      | `my-4`, like Fumadocs' Callout, code block and Tabs (proposed)                                        |
 | Space around a demo                                                 | `my-12`, `1rem` next to a code block or another demo (`code-demo.tsx`)                                |
@@ -107,7 +108,7 @@ From `src/components/page-tags.tsx`. Use these three for any new label or badge.
 
 Incident cards also use `border-fd-error/30 bg-fd-error/10 text-fd-error` for critical severity.
 
-A label in the sidebar is `SidebarLabel`: the label classes plus `shrink-0 py-0 font-normal`, always `neutral`.
+A label in the sidebar is `SidebarLabel`: 11px, without a fill, `text-fd-muted-foreground/90` (dark `/80`), so the entry stays the strongest text in its row. On the active entry it takes the primary color.
 
 ## Components we changed
 
