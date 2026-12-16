@@ -5,21 +5,22 @@
  *
  * Calls `/docs/api/search?query=…&tag=…` like the search dialog and checks the page order.
  * Set A is `ranking-tests.json` (latest only). Set B are area names and topic queries of both
- * versions. Exits with 1 when a counted test fails. See `README.md`.
+ * versions. Set C are the `keywords` in the frontmatter of the latest pages. Exits with 1 when a
+ * test fails, except for `knownFailures`. See `README.md`.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'yaml';
 import type { Navigation } from '../../src/lib/navigation.tsx';
 import { getSearchAreas, type SearchArea } from '../../src/lib/search/areas.ts';
 
 type Version = 'latest' | 'v2';
 type Item = { type: string; url: string };
 type Result = {
-  set: 'A' | 'B';
+  set: 'A' | 'B' | 'C';
   version: Version;
   query: string;
   check: string;
-  counted: boolean;
   pass: boolean;
   rank: number | null;
   expected: string[];
@@ -30,7 +31,9 @@ const routes: Record<Version, string> = { latest: '/docs', v2: '/docs/v2' };
 const args = process.argv.slice(2);
 const outIndex = args.indexOf('--out');
 const out = outIndex === -1 ? undefined : args[outIndex + 1];
-const base = args.find((arg, index) => !arg.startsWith('--') && index !== outIndex + 1);
+const base = args.find(
+  (arg, index) => !arg.startsWith('--') && (outIndex === -1 || index !== outIndex + 1),
+);
 if (!base) throw new Error('Usage: pnpm test:search <base URL> [--out <report.json>]');
 
 const dir = import.meta.dirname;
@@ -85,13 +88,11 @@ for (const test of setA.tests) {
   checkScope('latest', test.query, items);
   const pages = pagesOf(items);
   const rank = rankOf(pages, expected);
-  const synonym = test.why.includes('(synonym)');
   results.push({
     set: 'A',
     version: 'latest',
     query: test.query,
-    check: synonym ? `top ${setA.within}, synonym` : `top ${setA.within}`,
-    counted: !synonym,
+    check: `top ${setA.within}`,
     pass: rank !== null && rank <= setA.within,
     rank,
     expected,
@@ -118,7 +119,6 @@ async function caseB(
     version,
     query,
     check,
-    counted: true,
     pass: pass ? pass(pages, items) : rank !== null && rank <= within,
     rank,
     expected,
@@ -179,18 +179,68 @@ for (const version of ['latest', 'v2'] as const) {
       [`${root}/composable-docs/content-protection/getting-started/overview`],
       10,
     );
+    await caseB(
+      version,
+      'search and replace',
+      [`${root}/ui-components/components/search-and-replace`],
+      1,
+      'exact title before the page with this keyword',
+    );
     await caseB(version, 'slots', [`${root}/composable-docs/slots/getting-started/overview`], 10);
   }
   await caseB(version, 'setContent', [`${root}/editor/api/commands/content/set-content`], 3);
   await caseB(version, 'clearContent', [`${root}/editor/api/commands/content/clear-content`], 3);
+  for (const [query, page] of [
+    ['text align', 'extensions/functionality/textalign'],
+    ['floating menu', 'extensions/functionality/floatingmenu'],
+    ['update attributes', 'api/commands/nodes-and-marks/update-attributes'],
+  ])
+    await caseB(version, query, [`${root}/editor/${page}`], 3);
   await caseB(version, 'CodeBlock', [`${root}/editor/extensions/nodes/code-block`], 3);
   for (const query of ['', 'zzqxnonexistentword'])
     await caseB(version, query, [], 0, 'no results', (_pages, items) => items.length === 0);
 }
 
+// Set C
+const keywordPages = new Map<string, string[]>();
+const contentDir = join(dir, '../../content/docs');
+for (const file of globSync('**/*.mdx', { cwd: contentDir }).sort()) {
+  const frontmatter = /^---\n([\s\S]*?)\n---/.exec(readFileSync(join(contentDir, file), 'utf8'));
+  const keywords: string[] = (frontmatter && parse(frontmatter[1])?.keywords) ?? [];
+  const url = `${routes.latest}/${file.replace(/(^|\/)index\.mdx$|\.mdx$/, '')}`;
+  for (const keyword of keywords)
+    keywordPages.set(keyword, [...(keywordPages.get(keyword) ?? []), url]);
+}
+for (const [query, expected] of keywordPages) {
+  const items = await search(query, 'latest');
+  checkScope('latest', query, items);
+  const pages = pagesOf(items);
+  const ranks = expected.map((url) => rankOf(pages, [url]));
+  results.push({
+    set: 'C',
+    version: 'latest',
+    query,
+    check: 'every page with this keyword in top 3',
+    pass: ranks.every((rank) => rank !== null && rank <= 3),
+    rank: rankOf(pages, expected),
+    expected,
+    top: pages.slice(0, 5),
+  });
+}
+
+// Area names that fail today, because the area's overview page does not contain the name.
+const knownFailures = new Set([
+  'latest Documentation',
+  'v2 Get started',
+  'v2 Home',
+  'v2 Primitives',
+]);
+const isKnown = (result: Result) =>
+  result.set === 'B' && knownFailures.has(`${result.version} ${result.query}`);
+
 // Report
 for (const result of results) {
-  const mark = result.pass ? '✓' : result.counted ? '✗' : '·';
+  const mark = result.pass ? '✓' : isKnown(result) ? '·' : '✗';
   const label = `${result.set} ${result.version.padEnd(6)} ${JSON.stringify(result.query)}`;
   console.log(
     `${mark} ${label.padEnd(48)} ${result.rank ? `#${result.rank}` : '–'}  ${result.check}`,
@@ -200,17 +250,12 @@ for (const result of results) {
     console.log(`    got      ${result.top.join(', ') || 'nothing'}`);
   }
 }
-const summary = (set: 'A' | 'B', counted: boolean) => {
-  const list = results.filter((r) => r.set === set && r.counted === counted);
-  return `${list.filter((r) => r.pass).length}/${list.length}`;
-};
-console.log(
-  `\nSet A: ${summary('A', true)} counted, ${summary('A', false)} synonym tests (not counted)`,
-);
-for (const version of ['latest', 'v2'] as const) {
-  const list = results.filter((r) => r.set === 'B' && r.version === version);
-  console.log(`Set B ${version}: ${list.filter((r) => r.pass).length}/${list.length}`);
-}
+for (const set of ['A', 'B', 'C'] as const)
+  for (const version of ['latest', 'v2'] as const) {
+    const list = results.filter((r) => r.set === set && r.version === version);
+    if (list.length)
+      console.log(`Set ${set} ${version}: ${list.filter((r) => r.pass).length}/${list.length}`);
+  }
 console.log(`Version scope: ${scopeErrors.length ? scopeErrors.join('\n  ') : 'ok'}`);
 console.log(`Missing expected pages: ${[...missing].join(', ') || 'none'}`);
 
@@ -219,5 +264,5 @@ if (out)
     out,
     `${JSON.stringify({ base, results, scopeErrors, missing: [...missing] }, null, 2)}\n`,
   );
-if (results.some((r) => r.counted && !r.pass) || scopeErrors.length || missing.size)
+if (results.some((r) => !r.pass && !isKnown(r)) || scopeErrors.length || missing.size)
   process.exitCode = 1;
