@@ -14,7 +14,10 @@ export function getClientIp(headers: Headers): string | null {
 /** A key for counting one client: the IPv4 address, or the /64 network of an IPv6 address. */
 export function clientKey(ip: string): string {
   if (!ip.includes(':')) return ip;
-  return `${expandIpv6(ip)?.slice(0, 4).join(':') ?? ip}::/64`;
+  const network = expandIpv6(ip)
+    ?.slice(0, 4)
+    .map((group) => group.padStart(4, '0'));
+  return `${network?.join(':') ?? ip}::/64`;
 }
 
 /** An address without port or brackets, or null when it isn't an IP. */
