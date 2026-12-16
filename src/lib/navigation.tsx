@@ -45,7 +45,7 @@ export type Navigation = { tabs: NavigationTab[] };
 /**
  * A page tree folder. Without an index page, its title links to `target`, if set.
  * `title` is the plain title, since `name` can hold labels.
- * A `section` is a group drawn as a gray title in capitals that folds its entries.
+ * A `section` is a group drawn as a small gray title that folds its entries.
  */
 export type TargetFolder = PageTree.Folder & {
   title: string;

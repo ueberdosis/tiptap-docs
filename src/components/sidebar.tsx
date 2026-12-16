@@ -10,7 +10,7 @@ import { Menu } from '@base-ui/react/menu';
  *   `target` that also folds the folder open. The link is never marked active.
  * - `TabsMenu`: the tabs are also plain links in the server HTML, hidden from view, screen readers
  *   and the Tab key.
- * - `Folder`: a `section` folder shows as a gray title in capitals that folds its entries. Its
+ * - `Folder`: a `section` folder shows as a small gray title that folds its entries. Its
  *   entries keep the look of top-level entries.
  * - Fold arrows sit left of the title, as in a file tree. Folder links say `aria-expanded`.
  * - The active entry has the same box as the hover fill, without Fumadocs' extra line.
@@ -484,7 +484,15 @@ function normalize(url: string) {
  * The row keeps an entry's height (36px with `text-sm`), so it is as easy to click.
  */
 const sectionTitle =
-  'min-h-9 text-xs font-normal uppercase tracking-wide text-fd-muted-foreground/82 dark:text-fd-muted-foreground/85 dark:in-[#nd-sidebar]:text-fd-muted-foreground/70 hover:text-fd-foreground dark:hover:text-fd-foreground dark:in-[#nd-sidebar]:hover:text-fd-foreground';
+  'min-h-9 text-xs font-normal text-fd-muted-foreground/82 dark:text-fd-muted-foreground/85 dark:in-[#nd-sidebar]:text-fd-muted-foreground/70 hover:text-fd-foreground dark:hover:text-fd-foreground dark:in-[#nd-sidebar]:hover:text-fd-foreground';
+
+/**
+ * An open section hides its arrow, so the title reads as a heading. With a mouse, the arrow shows
+ * while the row or its fold-all button is hovered or has keyboard focus. Its place stays, so the
+ * title doesn't move. Without hover it always shows.
+ */
+const sectionArrow =
+  '[@media(hover:hover)]:[&[data-panel-open]:not(:hover,:focus-visible,:has(+[data-fold-all]:is(:hover,:focus-visible)))>[data-icon]]:opacity-0';
 
 /** The default Fumadocs folder, plus a link for a folder with a `target`, and sections. */
 function Folder({ item, children }: { item: PageTree.Folder; children: ReactNode }) {
@@ -518,7 +526,7 @@ function Folder({ item, children }: { item: PageTree.Folder; children: ReactNode
     );
   } else {
     head = (
-      <SidebarFolderTrigger className={cn(section && sectionTitle)}>
+      <SidebarFolderTrigger className={cn(section && [sectionTitle, sectionArrow])}>
         {item.icon}
         {item.name}
       </SidebarFolderTrigger>
@@ -541,7 +549,7 @@ function Folder({ item, children }: { item: PageTree.Folder; children: ReactNode
         // between the entries above and below it.
         className={cn(
           topLevel && 'group/entry',
-          section && 'mt-4 first:mt-0 [[data-separator]+&]:mt-0',
+          section && 'mt-6 first:mt-0 [[data-separator]+&]:mt-0',
         )}
       >
         <FolderState />
