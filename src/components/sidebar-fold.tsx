@@ -1,6 +1,6 @@
 'use client';
-// "Collapse all" and "Expand all" of a top-level sidebar entry, for the folders inside it. The
-// provider, the button and the hooks share one signal, so they live in one file.
+// "Collapse subfolders" and "Expand subfolders" of a top-level sidebar entry. The provider, the
+// button and the hooks share one signal, so they live in one file.
 import { usePathname } from 'fumadocs-core/framework';
 import { useFolder } from 'fumadocs-ui/components/sidebar/base';
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from 'lucide-react';
@@ -20,8 +20,8 @@ const FoldSignal = createContext<FoldAll>({ action: null, count: 0 });
 const SetFoldSignal = createContext<(action: FoldAction) => void>(() => {});
 
 /**
- * Holds the last "Collapse all" or "Expand all" of one top-level entry, until the next
- * navigation opens the folders of the new page again.
+ * Holds the last "Collapse subfolders" or "Expand subfolders" of one top-level entry, until the
+ * next navigation opens the folders of the new page again.
  */
 export function FoldAllProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -42,9 +42,9 @@ export function FoldAllProvider({ children }: { children: ReactNode }) {
 
 /**
  * The open state a folder starts with, and whether it may open for the current page. Closed
- * folders don't mount their children, so a folder that mounts after "Expand all" opens, and one
- * that mounts after "Collapse all" stays closed, even on the current page's path. So does a folder
- * the reader closed on this page, until the next navigation.
+ * folders don't mount their children, so a folder that mounts after "Expand subfolders" opens, and
+ * one that mounts after "Collapse subfolders" stays closed, even on the current page's path. So does
+ * a folder the reader closed on this page, until the next navigation.
  */
 export function useFoldDefault(key: string, defaultOpen: boolean | undefined) {
   const { action } = use(FoldSignal);
@@ -58,7 +58,7 @@ export function useFoldDefault(key: string, defaultOpen: boolean | undefined) {
   };
 }
 
-/** Inside a Fumadocs folder: follows "Collapse all" and "Expand all", and remembers the open state. */
+/** Inside a Fumadocs folder: follows the fold-all button, and remembers the open state. */
 export function FolderState() {
   const { action, count } = use(FoldSignal);
   const key = use(FolderKey);
@@ -98,9 +98,9 @@ export function FoldAllButton({ title }: { title: string }) {
   const fold = use(SetFoldSignal);
   const setOpen = useFolder()?.setOpen;
   const key = use(FolderKey);
-  const [tip, setTip] = useState('Expand all');
+  const [tip, setTip] = useState('Expand subfolders');
   const readTip = (button: HTMLButtonElement) =>
-    setTip(hasOpenFolder(button) ? 'Collapse all' : 'Expand all');
+    setTip(hasOpenFolder(button) ? 'Collapse subfolders' : 'Expand subfolders');
   const button = (
     <button
       type="button"
@@ -117,11 +117,11 @@ export function FoldAllButton({ title }: { title: string }) {
     >
       <span className="hidden size-full place-items-center group-has-[[data-subfolder][data-open]]/entry:grid">
         <ChevronsDownUpIcon aria-hidden />
-        <span className="sr-only">Collapse all in {title}</span>
+        <span className="sr-only">Collapse subfolders in {title}</span>
       </span>
       <span className="grid size-full place-items-center group-has-[[data-subfolder][data-open]]/entry:hidden">
         <ChevronsUpDownIcon aria-hidden />
-        <span className="sr-only">Expand all in {title}</span>
+        <span className="sr-only">Expand subfolders in {title}</span>
       </span>
     </button>
   );

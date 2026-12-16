@@ -14,8 +14,8 @@ import { Menu } from '@base-ui/react/menu';
  *   entries keep the look of top-level entries.
  * - Fold arrows sit left of the title, as in a file tree. Folder links say `aria-expanded`.
  * - The active entry has the same box as the hover fill, without Fumadocs' extra line.
- * - A top-level folder with folders inside has a "Collapse all" or "Expand all" button in its row
- *   (`sidebar-fold.tsx`).
+ * - A top-level folder with folders inside has a "Collapse subfolders" or "Expand subfolders"
+ *   button in its row (`sidebar-fold.tsx`).
  * - Folders remember their open state for the visit (`sidebar-remember-open.tsx`).
  */
 import { ScrollArea } from '@base-ui/react/scroll-area';
