@@ -9,7 +9,7 @@ export function normalizeSearchText(value: string): string {
 }
 
 /** Names that many features use for a part of their docs, so they don't name one area below the top level. */
-const genericNames = new Set(['guides', 'api reference', 'get started']);
+const genericNames = new Set(['guides', 'api reference', 'get started', 'collaboration']);
 
 function pageUrls(entries: NavigationEntry[]): string[] {
   return entries.flatMap((entry) => [
@@ -31,7 +31,7 @@ function overviewUrl(entry: NavigationEntry): string | undefined {
  * - A tab, group or folder with an overview page is an area. The overview is its own URL, or the
  *   URL of its child named "Overview". The area holds every page below it.
  * - A generic name such as "Guides" only names an area at the top level of a tab. Otherwise the query
- *   would lead to the guides of a single feature.
+ *   would lead to the guides of a single feature, or "collaboration" to the extensions only.
  * - An overview at `<route>/<segment>/getting-started/overview` also names an area after
  *   `<segment>`, with dashes as spaces. It holds every sidebar page under `<route>/<segment>/`.
  * - When several areas share a name, the one with the fewest levels above it in the sidebar wins,
