@@ -84,13 +84,13 @@ Text links in pages are underlined in the accent at 40%, full on hover (`#nd-pag
 
 ## States
 
-| State                 | Classes                                                                                                    |
-| --------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Hover                 | `hover:bg-fd-accent hover:text-fd-accent-foreground`, or `hover:bg-fd-accent/60` in dense lists (proposed) |
-| Active                | `bg-fd-primary/10 text-fd-primary` (proposed)                                                              |
-| Focus                 | `focus-visible:ring-2 focus-visible:ring-fd-ring`. Never remove the outline without a ring.                |
-| Highlighted menu item | `data-highlighted:bg-fd-accent`, set by Base UI                                                            |
-| Open                  | Base UI's `data-open`, `data-popup-open` or `data-panel-open`, not your own state                          |
+| State                 | Classes                                                                                                                                                                             |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hover                 | `hover:bg-fd-accent hover:text-fd-accent-foreground`, or `hover:bg-fd-accent/60` without a transition in dense lists such as the sidebar, so the fill never trails behind the mouse |
+| Active                | `bg-fd-primary/10 text-fd-primary` (proposed)                                                                                                                                       |
+| Focus                 | `focus-visible:ring-2 focus-visible:ring-fd-ring`. Never remove the outline without a ring.                                                                                         |
+| Highlighted menu item | `data-highlighted:bg-fd-accent`, set by Base UI                                                                                                                                     |
+| Open                  | Base UI's `data-open`, `data-popup-open` or `data-panel-open`, not your own state                                                                                                   |
 
 Animate only opacity and scale, for 100 to 300ms, and always add `motion-reduce:transition-none` (proposed).
 
