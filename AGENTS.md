@@ -53,7 +53,6 @@ The site stays on native Fumadocs. Use its components and layouts directly. Chan
 3. Propose the native solution and say how close it gets to the request.
 4. If it doesn't fit, propose the custom solution and list the files it touches.
 5. Wait for a maintainer's approval. An agent gets it from the person in the chat. A contributor gets it in a GitHub issue.
-6. In the pull request, say who approved it and where.
 
 ## Rules
 
