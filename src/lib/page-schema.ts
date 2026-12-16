@@ -33,6 +33,8 @@ export const docsPageSchema = pageSchema.extend({
   category: z.string().optional(),
   /** Other words readers search for, such as "accordion" for Details. Only the search uses them. */
   keywords: z.array(z.string().trim().min(1)).min(1).optional(),
+  /** Deepest heading level "On this page" lists, for example `2` when the `###` headings only repeat. */
+  tocDepth: z.number().int().min(2).max(6).optional(),
   meta: z
     .looseObject({
       title: z.string().optional(),

@@ -59,10 +59,12 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
   const markdownUrl = getPageMarkdownUrl(page).url;
   const version = source === latestSource ? 'latest' : 'v2';
   const structuredPage = { ...page.data, url: page.url };
+  const { tocDepth } = page.data;
+  const toc = tocDepth ? page.data.toc.filter((item) => item.depth <= tocDepth) : page.data.toc;
 
   return (
     <DocsPage
-      toc={page.data.toc}
+      toc={toc}
       full={page.data.full}
       slots={{ footer: DocsFooter }}
       // Keeps paragraphs, lists, headings and quotes 760px wide on a full page, so lines stay easy

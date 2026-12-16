@@ -29,6 +29,12 @@ New content goes to latest only.
 - Spell it right. The search forgives no typos.
 - Latest only. Check it with `pnpm test:search`.
 
+### Table of contents depth
+
+`tocDepth` in the frontmatter sets the deepest heading level "On this page" lists, for example `tocDepth: 2` hides every `###` and below. The headings and their links stay.
+
+Use it on API reference pages where repeated subheadings such as Parameters and Returns bury the names of the functions, commands or types. Pick the level so each entry left names a real thing. Skip pages whose subheadings are distinct.
+
 ## Fumadocs first
 
 The site stays on native Fumadocs. Use its components and layouts directly. Change them only through what Fumadocs offers: props, `className`, slots. For how the site looks and the order of these options, follow `.agents/skills/tiptap-docs-ui/SKILL.md`.
