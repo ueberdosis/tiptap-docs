@@ -332,9 +332,9 @@ function readFacets(query: URLSearchParams, facets: CardFilterFacet[]): FacetSel
   return Object.fromEntries(
     facets.map(({ param, options }) => [
       param,
-      (query.get(param) ?? '')
-        .split(',')
-        .filter((value) => options.some((option) => option.value === value)),
+      [...new Set((query.get(param) ?? '').split(','))].filter((value) =>
+        options.some((option) => option.value === value),
+      ),
     ]),
   );
 }

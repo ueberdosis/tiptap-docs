@@ -5,7 +5,7 @@ import { cn } from '@/lib/cn';
 
 export type FilterSelectOption = { value: string; label: string };
 
-export type FilterSelectProps = {
+type FilterSelectProps = {
   /** Name of the filter, shown on the trigger, for example "Plan". */
   label: string;
   options: FilterSelectOption[];
