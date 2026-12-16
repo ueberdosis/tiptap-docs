@@ -73,7 +73,7 @@ function save(width: number | null) {
 export function SidebarResizeHandle() {
   const [chosenWidth, setChosenWidth] = useState<number | null>(null);
   const minWidth = useSyncExternalStore(subscribeToResize, readMinWidth, () => undefined);
-  const drag = useRef<{ startX: number; startWidth: number; width: number | null }>(null);
+  const drag = useRef<{ startX: number; startWidth: number; moved: boolean }>(null);
 
   useEffect(() => setChosenWidth(readChosenWidth()), []);
 
@@ -96,21 +96,22 @@ export function SidebarResizeHandle() {
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (!width || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { startX: event.clientX, startWidth: width, width: null };
+    drag.current = { startX: event.clientX, startWidth: width, moved: false };
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag.current || !minWidth) return;
-    const { startX, startWidth, width: dragged } = drag.current;
+    const { startX, startWidth, moved } = drag.current;
     // Browsers may send a move without a movement right after the press.
-    if (dragged === null && event.clientX === startX) return;
-    drag.current.width = clamp(startWidth + event.clientX - startX, minWidth);
-    apply(drag.current.width);
+    if (!moved && event.clientX === startX) return;
+    drag.current.moved = true;
+    apply(clamp(startWidth + event.clientX - startX, minWidth));
   };
 
   // Fires after a release and after a canceled drag. A click without a move saves nothing.
+  // Saves the applied width, since a key press during the drag may have changed or reset it.
   const onLostPointerCapture = () => {
-    if (drag.current?.width) save(drag.current.width);
+    if (drag.current?.moved) save(readChosenWidth());
     drag.current = null;
   };
 
