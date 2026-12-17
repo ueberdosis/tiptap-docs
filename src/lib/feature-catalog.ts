@@ -2,8 +2,6 @@
 export type FeatureCatalogData = {
   /** Plan filters in source order: `value` for the URL and the cards, `label` for the button. */
   plans: { value: string; label: string }[];
-  /** Industry filters: `value` for the URL, `label` for the option, `features` by entry `name`. */
-  industries: { value: string; label: string; features: string[] }[];
   /**
    * Cards shown first, in this order, while no filter or search is active: an entry by `name`, or
    * a card of its own for a product the catalog lists in parts.

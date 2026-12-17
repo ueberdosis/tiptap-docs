@@ -365,8 +365,8 @@ type FeatureEntry = (typeof featureCatalog.entries)[number];
 type FeatureCardData = Omit<FeatureEntry, 'group'>;
 
 /**
- * Checks that the catalog is used in the latest docs, every entry has a known icon and every
- * industry lists known entries.
+ * Checks that the catalog is used in the latest docs, every entry has a known icon, every node
+ * kit and highlight is a known card.
  */
 const checkFeatureCatalog = ({ options, fail }: BuildContext) => {
   if (options.baseUrl !== docsRoute) fail(`is only for the docs at ${docsRoute}`);
@@ -375,11 +375,6 @@ const checkFeatureCatalog = ({ options, fail }: BuildContext) => {
       fail(`entry "${name}" has an icon that is not a brand or lucide-react icon: "${icon}"`);
   }
   const names = new Set(featureCatalog.entries.map(({ name }) => name));
-  for (const industry of featureCatalog.industries) {
-    for (const name of industry.features) {
-      if (!names.has(name)) fail(`industry "${industry.value}" lists an unknown entry "${name}"`);
-    }
-  }
   for (const name of nodeKits) {
     if (!names.has(name)) fail(`node kit "${name}" is not a catalog entry`);
   }
@@ -430,7 +425,7 @@ const featureType = (entry: FeatureEntry) => {
   return type ? [type] : [];
 };
 
-/** The dropdown filters of the catalog: plan, status, industry and type. */
+/** The dropdown filters of the catalog: plan, status and type. */
 const featureFacets = () => {
   const statuses = new Map(
     [stable, ...featureCatalog.entries.map(featureStatus)].map((status) => [status.value, status]),
@@ -438,11 +433,6 @@ const featureFacets = () => {
   return [
     { param: 'plan', label: 'Plan', options: featureCatalog.plans },
     { param: 'status', label: 'Status', options: [...statuses.values()] },
-    {
-      param: 'industry',
-      label: 'Industry',
-      options: featureCatalog.industries.map(({ value, label }) => ({ value, label })),
-    },
     { param: 'type', label: 'Type', options: featureTypes },
   ];
 };
@@ -451,9 +441,6 @@ const featureFacets = () => {
 const entryFacets = (entry: FeatureEntry) => ({
   plan: [entry.plan],
   status: [featureStatus(entry).value],
-  industry: featureCatalog.industries
-    .filter(({ features }) => features.includes(entry.name))
-    .map(({ value }) => value),
   type: featureType(entry),
 });
 
@@ -490,7 +477,7 @@ const featureHighlights = () => [
 
 /**
  * Every entry of `feature-catalog.json`: a `CardFilter` with search and dropdowns for plan, status
- * and industry. First the highlights, then one group per catalog group with an `h2`.
+ * and type. First the highlights, then one group per catalog group with an `h2`.
  */
 const featureCatalogAll: Catalog = {
   tag: 'FeatureCatalog',

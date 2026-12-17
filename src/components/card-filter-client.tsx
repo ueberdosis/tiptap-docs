@@ -218,17 +218,16 @@ export function CardFilterRoot({
     { label: 'All', value: null },
     ...options,
   ];
-  const state = useMemo(() => {
-    const query = search ? text.trim().toLowerCase() : '';
-    const facetSelected = Object.values(selectedFacets).some((values) => values.length > 0);
-    return {
+  const state = useMemo(
+    () => ({
       selected,
       facets: selectedFacets,
-      query,
-      filtered: selected !== null || facetSelected || query !== '',
+      query: search ? text.trim().toLowerCase() : '',
+      filtered: selected !== null || isFiltered,
       report,
-    };
-  }, [selected, selectedFacets, search, text, report]);
+    }),
+    [selected, selectedFacets, search, text, isFiltered, report],
+  );
   const hasFacets = facets.length > 0;
   const { sentinel, bar, stuck } = useStuck(hasFacets);
 
