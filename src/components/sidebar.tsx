@@ -12,7 +12,7 @@ import { Menu } from '@base-ui/react/menu';
  * - `Folder`: a folder without an index page but with a `target` (`TargetFolder`) shows a link to
  *   `target` that also folds the folder open. The link is never marked active.
  * - `TabsMenu`: the tabs are also plain links in the server HTML, hidden from view, screen readers
- *   and the Tab key.
+ *   and the Tab key. With a single tab the menu is hidden, since there is nothing to switch to.
  * - `Folder`: a `section` folder shows as a small gray title that folds its entries. Its
  *   entries keep the look of top-level entries.
  * - Fold arrows sit left of the title, as in a file tree. Folder links say `aria-expanded`.
@@ -223,7 +223,7 @@ function TabsMenu() {
   const options =
     useTabsGroups(tabs).findLast((group) => typeof group.active?.root !== 'string')?.options ?? [];
   const selected = options.findLast((tab) => isLayoutTabActive(tab, path, pathname));
-  if (options.length === 0) return;
+  if (options.length < 2) return;
   return (
     <Menu.Root>
       <ul className="sr-only">
