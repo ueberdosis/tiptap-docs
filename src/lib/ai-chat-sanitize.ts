@@ -24,9 +24,14 @@ function stripBlocks(text: string) {
   return lines.join('\n');
 }
 
+function splitPunctuation(value: string) {
+  const suffix = value.match(/[.,!?;:]+$/)?.[0] ?? '';
+  return { path: value.slice(0, value.length - suffix.length), suffix };
+}
+
 function link(value: string, pages: Set<string>) {
-  const suffix = value.match(/[.,!;:]+$/)?.[0] ?? '';
-  const url = URL.parse(value.slice(0, value.length - suffix.length), siteUrl);
+  const { path, suffix } = splitPunctuation(value);
+  const url = URL.parse(path, siteUrl);
   const known = url?.origin === siteUrl && pages.has(url.pathname);
   return `${known ? url.pathname : '[url]'}${suffix}`;
 }
@@ -54,12 +59,14 @@ export function sanitizeChatText(input: string, pages: Set<string>) {
     .replace(/\b(?:bearer|basic)\s+[\w.+/=-]+/gi, '[credential]')
     .replace(credential, '[credential]')
     .replace(token, '[credential]')
-    .replace(/(?:[\da-f:]*:)?(?:\d{1,3}\.){3}\d{1,3}\b|[\da-f:]*:[\da-f:]+/gi, (value) =>
-      isIP(value) ? '[ip]' : value,
+    .replace(
+      /(?<!\w)(?:(?:[\da-f:]*:)?(?:\d{1,3}\.){3}\d{1,3}\b|[\da-f:]*:[\da-f:]+)/gi,
+      (value) => (isIP(value) ? '[ip]' : value),
     )
-    .replace(/(?:[a-z]:\\|\\\\|(?<![\w@])(?:~|\.{1,2})?\/)[^\s<>"'`()[\]]+/gi, (value) =>
-      pages.has(value) ? value : '[path]',
-    )
+    .replace(/(?:[a-z]:\\|\\\\|(?<![\w@])(?:~|\.{1,2})?\/)[^\s<>"'`()[\]]+/gi, (value) => {
+      const { path, suffix } = splitPunctuation(value);
+      return pages.has(path) ? value : `[path]${suffix}`;
+    })
     .replace(/[\w+/=-]{48,}/g, (value) => (pages.has(value) ? value : '[encoded data]'))
     .replace(/(`+)([^`\n]*)\1/g, (value, _ticks, code) =>
       /^[\w@.$/-]{1,80}(?:\(\))?$/.test(code) ? value : '[code]',

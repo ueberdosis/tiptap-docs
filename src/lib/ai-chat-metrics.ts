@@ -96,7 +96,7 @@ export function chatMetrics(req: Request) {
     },
     async flush() {
       const duration = elapsed();
-      if (req.signal.aborted && outcome !== 'blocked') outcome = 'cancelled';
+      if (req.signal.aborted) outcome ??= 'cancelled';
       outcome ??= event === 'docs_chat_rejected' ? 'invalid' : 'model_error';
       const distinctId = await client;
       if (!distinctId) return;

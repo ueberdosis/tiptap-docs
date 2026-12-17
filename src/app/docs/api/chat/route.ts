@@ -164,7 +164,7 @@ export async function POST(req: Request) {
     return text(chatFlagged, 400);
   }
   if (moderation !== 'safe' || req.signal.aborted) {
-    metrics?.finish('moderation_error');
+    metrics?.finish(req.signal.aborted ? 'cancelled' : 'moderation_error');
     return text('The safety check is unavailable. Please try again later.', 503);
   }
 

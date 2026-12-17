@@ -208,7 +208,8 @@ test('chat metrics with a local PostHog receiver', async (t) => {
   assert(events.some((e) => e.properties.result_count === 0));
   assert.equal(events.filter((e) => e.event === 'docs_chat_turn').length, 1);
 
-  const followUp = chatMetrics(req);
+  const disconnect = new AbortController();
+  const followUp = chatMetrics(new Request(req, { signal: disconnect.signal }));
   assert(followUp);
   followUp.question(
     session,
@@ -219,22 +220,28 @@ test('chat metrics with a local PostHog receiver', async (t) => {
       id: 'secret-id-follow-up',
       parts: [
         { type: 'text', text: 'What about sk-' },
-        { type: 'text', text: 'secret-key? My API key is: secret-value' },
+        { type: 'text', text: 'secret-key? My API key is: secret-value client_ip:192.168.1.20' },
       ],
     },
     new Set(),
   );
   await followUp.accept();
   followUp.text('Use a token: sk-secret-key. Authorization: Token ');
-  followUp.text('secret-header');
+  followUp.text('secret-header client_ip:2001:db8::1');
   followUp.finish('completed');
+  disconnect.abort();
   await followUp.flush();
+  assert.equal(events.at(-1)?.properties.outcome, 'completed');
   const turns = events.filter((e) => e.event === 'docs_chat_turn').map((e) => e.properties);
   assert.deepEqual(
     turns.map((t) => [t.$ai_session_id, t.question, t.answer]),
     [
       [session, 'How do I use Link? [email]', 'Use Link. [credential]'],
-      [session, 'What about [credential]? My [credential]', 'Use a [credential] [credential]'],
+      [
+        session,
+        'What about [credential]? My [credential] client_ip:[ip]',
+        'Use a [credential] [credential] client_ip:[ip]',
+      ],
     ],
   );
   assert.notEqual(turns[0].question_id, turns[1].question_id);
@@ -260,6 +267,7 @@ test('chat metrics with a local PostHog receiver', async (t) => {
     new Set(['/docs/v2/editor']),
   );
   await cancelled.accept();
+  cancelled.text('secret-partial');
   controller.abort();
   await cancelled.flush();
   assert.equal(events.at(-1)?.properties.outcome, 'cancelled');
@@ -341,6 +349,30 @@ test('chat metrics with a local PostHog receiver', async (t) => {
   await slow.flush();
   delete process.env.POSTHOG_API_KEY;
   assert.equal(chatMetrics(req), undefined);
+});
+
+test('redacts bare and labeled IPv4, IPv6 and IPv4-mapped IPv6 addresses', async () => {
+  const { sanitizeChatText } = await import('../src/lib/ai-chat-sanitize.ts');
+  const pages = new Set<string>();
+  const addresses = ['192.168.1.20', '2001:db8::1', '::1', '::ffff:192.168.1.20'];
+  for (const prefix of ['', 'client_ip:', 'source:', 'IP: ']) {
+    const text = addresses.map((ip) => prefix + ip).join(', ');
+    assert.equal(sanitizeChatText(text, pages), addresses.map(() => `${prefix}[ip]`).join(', '));
+  }
+  assert.equal(sanitizeChatText('Time:12:30 version:1.2.3', pages), 'Time:12:30 version:1.2.3');
+});
+
+test('keeps trailing punctuation on docs links and redacted paths', async () => {
+  const { sanitizeChatText } = await import('../src/lib/ai-chat-sanitize.ts');
+  const pages = new Set(['/docs/editor']);
+  const clean = (text: string) => sanitizeChatText(text, pages);
+  for (const suffix of ['.', ',', '!', '?', ':', ';', '...']) {
+    const expected = `See /docs/editor${suffix}`;
+    assert.equal(clean(`See https://tiptap.dev/docs/editor${suffix}`), expected);
+    assert.equal(clean(`See /docs/editor${suffix}`), expected);
+  }
+  assert.equal(clean('/docs/editor?key=secret#section.'), '/docs/editor.');
+  assert.equal(clean('/docs/private, /Users/private.'), '[url], [path].');
 });
 
 test('redacts private data and keeps short API names and known docs paths', async () => {
