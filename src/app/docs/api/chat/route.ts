@@ -14,7 +14,9 @@ import { Document, type DocumentData } from 'flexsearch';
 import { z } from 'zod';
 import type { ChatUIMessage, SearchTool } from '@/components/ai/search';
 import { aiChatSafetySecret } from '@/lib/ai-chat';
+import { chatBlocked, chatFlagged } from '@/lib/ai-chat-errors';
 import { aiChatLimits, takeQuestion } from '@/lib/ai-chat-limits';
+import { moderateChat } from '@/lib/ai-chat-moderation';
 import { clientKey, getClientIp } from '@/lib/client-ip';
 import { pageMetaDescription } from '@/lib/page-meta';
 import { siteUrl } from '@/lib/shared';
@@ -138,11 +140,19 @@ export async function POST(req: Request) {
   const tooLong = checkLength(messages, limits);
   if (tooLong) return text(tooLong, 413);
 
+  const moderation = await moderateChat(messages, req.signal);
+  if (moderation === 'flagged') return text(chatFlagged, 400);
+  if (moderation !== 'safe' || req.signal.aborted) {
+    return text('The safety check is unavailable. Please try again later.', 503);
+  }
+
+  const blocked = new AbortController();
   const result = streamText({
     model: openai(process.env.OPENAI_MODEL ?? 'gpt-4.1-mini'),
+    maxRetries: 0,
     stopWhen: stepCountIs(5),
     maxOutputTokens,
-    abortSignal: req.signal,
+    abortSignal: AbortSignal.any([req.signal, blocked.signal]),
     tools: {
       search: createSearchTool(searchServers[version]),
     },
@@ -163,8 +173,32 @@ export async function POST(req: Request) {
   });
 
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
+    stream: toUIMessageStream({
+      stream: result.stream,
+      onError(error) {
+        if (isIdentifierBlocked(error)) {
+          blocked.abort();
+          return chatBlocked;
+        }
+        return 'An error occurred.';
+      },
+    }),
   });
+}
+
+/** HTTP errors carry the provider code in data. Stream errors expose it directly. */
+function isIdentifierBlocked(error: unknown) {
+  const record = (value: unknown) =>
+    value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
+  const outer = record(error);
+  const data = record(outer?.data);
+  const details = record(data?.error) ?? record(record(data?.response)?.error) ?? data;
+  return [outer, details].some((entry) =>
+    [entry?.code, entry?.type, entry?.message].some(
+      (value) =>
+        typeof value === 'string' && /identifier[ _-]+(?:(?:has been|is) )?blocked\b/i.test(value),
+    ),
+  );
 }
 
 function text(body: string, status: number, headers?: Record<string, string>) {
