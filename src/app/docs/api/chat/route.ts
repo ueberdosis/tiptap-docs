@@ -13,7 +13,7 @@ import {
 import { Document, type DocumentData } from 'flexsearch';
 import { z } from 'zod';
 import type { ChatUIMessage, SearchTool } from '@/components/ai/search';
-import { isAIChatEnabled } from '@/lib/ai-chat';
+import { aiChatSafetySecret } from '@/lib/ai-chat';
 import { aiChatLimits, takeQuestion } from '@/lib/ai-chat-limits';
 import { clientKey, getClientIp } from '@/lib/client-ip';
 import { pageMetaDescription } from '@/lib/page-meta';
@@ -108,7 +108,8 @@ export async function POST(req: Request) {
     });
   }
 
-  if (!isAIChatEnabled()) {
+  const safetySecret = aiChatSafetySecret();
+  if (!safetySecret) {
     return Response.json({ error: 'AI chat is not available' }, { status: 503 });
   }
 
@@ -156,7 +157,9 @@ export async function POST(req: Request) {
       },
     }),
     toolChoice: 'auto',
-    providerOptions: ip ? { openai: { safetyIdentifier: safetyId(clientKey(ip)) } } : undefined,
+    providerOptions: ip
+      ? { openai: { safetyIdentifier: safetyId(clientKey(ip), safetySecret) } }
+      : undefined,
   });
 
   return createUIMessageStreamResponse({
@@ -247,11 +250,8 @@ function checkLength(messages: ChatUIMessage[], limits: ReturnType<typeof aiChat
 }
 
 /** A stable ID for a client that doesn't reveal its IP. */
-function safetyId(key: string) {
-  return createHmac('sha256', process.env.OPENAI_API_KEY ?? '')
-    .update(key)
-    .digest('hex')
-    .slice(0, 32);
+function safetyId(key: string, secret: string) {
+  return createHmac('sha256', secret).update(key).digest('hex').slice(0, 32);
 }
 
 /** A tool that searches one docs version. */
