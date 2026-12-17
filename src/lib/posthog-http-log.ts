@@ -1,8 +1,8 @@
 import type { NextRequest } from 'next/server';
+import { getClientIp } from '@/lib/client-ip';
 import {
   createDistinctId,
   firstValue,
-  getClientIp,
   getPostHogConfig,
   getRequestHost,
   sendPostHogEvent,

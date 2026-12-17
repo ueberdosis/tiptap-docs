@@ -3,7 +3,7 @@ import type { UseChatHelpers } from '@ai-sdk/react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { useTranslations } from '@fuma-translate/react';
-import type { UIMessage } from 'ai';
+import { APICallError, type UIMessage } from 'ai';
 import Link from 'fumadocs-core/link';
 import { useCopyButton } from 'fumadocs-ui/utils/use-copy-button';
 import {
@@ -256,7 +256,10 @@ export function AIChatMessages({ className }: { className?: string }) {
             ))}
             {latest && busy && isPending(last) && <Thinking />}
             {latest && chat.error && (
-              <Failure reason={chat.error.message} onRetry={() => chat.regenerate()} />
+              <Failure
+                reason={chat.error.message}
+                onRetry={isFinal(chat.error) ? undefined : () => chat.regenerate()}
+              />
             )}
           </Turn>
         );
@@ -541,7 +544,13 @@ function Thinking() {
   );
 }
 
-function Failure({ reason, onRetry }: { reason: string; onRetry: () => void }) {
+/** A limit response: a retry gets the same answer. */
+function isFinal(error: Error) {
+  return APICallError.isInstance(error) && (error.statusCode === 413 || error.statusCode === 429);
+}
+
+/** An error with a retry button, or only `reason` without `onRetry`. */
+function Failure({ reason, onRetry }: { reason: string; onRetry?: () => void }) {
   const t = useTranslations({ note: 'AI chat' });
 
   return (
@@ -550,17 +559,25 @@ function Failure({ reason, onRetry }: { reason: string; onRetry: () => void }) {
       className="flex items-center gap-3 rounded-lg bg-fd-error/5 py-2 ps-3 pe-2 text-sm ring-1 ring-fd-error/15 motion-safe:animate-fd-roll-in"
     >
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-fd-error" />
-      <div className="min-w-0 flex-1">
-        <p>{t('Something went wrong.')}</p>
-        <p className="line-clamp-2 text-xs wrap-break-word text-fd-muted-foreground">{reason}</p>
-      </div>
-      <button
-        type="button"
-        className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shrink-0')}
-        onClick={onRetry}
-      >
-        {t('Try again')}
-      </button>
+      {onRetry ? (
+        <>
+          <div className="min-w-0 flex-1">
+            <p>{t('Something went wrong.')}</p>
+            <p className="line-clamp-2 text-xs wrap-break-word text-fd-muted-foreground">
+              {reason}
+            </p>
+          </div>
+          <button
+            type="button"
+            className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shrink-0')}
+            onClick={onRetry}
+          >
+            {t('Try again')}
+          </button>
+        </>
+      ) : (
+        <p className="min-w-0 flex-1 py-1 wrap-break-word">{reason}</p>
+      )}
     </div>
   );
 }

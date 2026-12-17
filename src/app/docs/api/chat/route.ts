@@ -1,8 +1,10 @@
+import { createHmac } from 'node:crypto';
 import { createOpenAI } from '@ai-sdk/openai';
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   type InferToolOutput,
+  safeValidateUIMessages,
   stepCountIs,
   streamText,
   tool,
@@ -11,8 +13,11 @@ import {
 import { Document, type DocumentData } from 'flexsearch';
 import { z } from 'zod';
 import type { ChatUIMessage, SearchTool } from '@/components/ai/search';
-import { isAIChatEnabled } from '@/lib/ai-chat';
+import { aiChatSafetySecret } from '@/lib/ai-chat';
+import { aiChatLimits, takeQuestion } from '@/lib/ai-chat-limits';
+import { clientKey, getClientIp } from '@/lib/client-ip';
 import { pageMetaDescription } from '@/lib/page-meta';
+import { siteUrl } from '@/lib/shared';
 import { source, v2Source } from '@/lib/source';
 import { type VersionName, versions } from '@/lib/versions';
 
@@ -84,24 +89,65 @@ function systemPrompt(version: VersionName) {
   ].join('\n');
 }
 
+/** Characters of page text per search result sent to the model. */
+const maxResultChars = 4000;
+/** Output tokens per model step. */
+const maxOutputTokens = 1500;
+
 export async function POST(req: Request) {
-  if (!isAIChatEnabled()) {
+  if (!isAllowedOrigin(req.headers.get('origin'))) {
+    return text('This origin may not use the AI chat.', 403);
+  }
+
+  const limits = aiChatLimits();
+  const ip = getClientIp(req.headers);
+  const taken = takeQuestion(ip ? clientKey(ip) : 'unknown', limits);
+  if (!taken.ok) {
+    return text(`Too many questions. Please try again ${waitText(taken.retryAfter)}.`, 429, {
+      'Retry-After': String(taken.retryAfter),
+    });
+  }
+
+  const safetySecret = aiChatSafetySecret();
+  if (!safetySecret) {
     return Response.json({ error: 'AI chat is not available' }, { status: 503 });
   }
-  const reqJson = await req.json();
-  const version: unknown = reqJson.version;
+
+  const body = await readBody(req, limits.maxBodyBytes);
+  if (body === null) return text('This conversation is too long. Please start a new chat.', 413);
+
+  let reqJson: { version?: unknown; messages?: unknown };
+  try {
+    reqJson = JSON.parse(body);
+  } catch {
+    return text('Invalid request.', 400);
+  }
+  const version = reqJson?.version;
   if (version !== 'latest' && version !== 'v2') {
     return Response.json({ error: 'Unknown docs version' }, { status: 400 });
   }
 
+  const validated = await safeValidateUIMessages<ChatUIMessage>({
+    messages: reqJson.messages,
+    dataSchemas: { client: z.object({ location: z.string(), title: z.string() }) },
+  });
+  if (!validated.success) return text('Invalid request.', 400);
+
+  const messages = keepTextParts(validated.data);
+  if (messages.at(-1)?.role !== 'user') return text('Invalid request.', 400);
+  const tooLong = checkLength(messages, limits);
+  if (tooLong) return text(tooLong, 413);
+
   const result = streamText({
     model: openai(process.env.OPENAI_MODEL ?? 'gpt-4.1-mini'),
     stopWhen: stepCountIs(5),
+    maxOutputTokens,
+    abortSignal: req.signal,
     tools: {
       search: createSearchTool(searchServers[version]),
     },
     instructions: systemPrompt(version),
-    messages: await convertToModelMessages<ChatUIMessage>(reqJson.messages ?? [], {
+    messages: await convertToModelMessages<ChatUIMessage>(messages, {
       convertDataPart(part) {
         if (part.type === 'data-client')
           return {
@@ -111,11 +157,101 @@ export async function POST(req: Request) {
       },
     }),
     toolChoice: 'auto',
+    providerOptions: ip
+      ? { openai: { safetyIdentifier: safetyId(clientKey(ip), safetySecret) } }
+      : undefined,
   });
 
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({ stream: result.stream }),
   });
+}
+
+function text(body: string, status: number, headers?: Record<string, string>) {
+  return new Response(body, {
+    status,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', ...headers },
+  });
+}
+
+/** `AI_CHAT_ALLOWED_ORIGINS` (comma-separated), else the site. Any localhost in development. */
+function isAllowedOrigin(origin: string | null) {
+  if (!origin) return false;
+  if (process.env.NODE_ENV === 'development' && /^http:\/\/localhost(:\d+)?$/.test(origin)) {
+    return true;
+  }
+  const allowed = process.env.AI_CHAT_ALLOWED_ORIGINS?.split(',').map((entry) => entry.trim()) ?? [
+    siteUrl,
+  ];
+  return allowed.includes(origin);
+}
+
+/** "in 30 seconds", "in 5 minutes", "in 3 hours" */
+function waitText(seconds: number) {
+  if (seconds < 60) return `in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 120) return `in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  return `in ${Math.ceil(minutes / 60)} hours`;
+}
+
+/** The request body as text, or null when it is larger than `maxBytes`. */
+async function readBody(req: Request, maxBytes: number) {
+  if (Number(req.headers.get('content-length')) > maxBytes) return null;
+  if (!req.body) return '';
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/**
+ * User and assistant messages with only their text and page context.
+ * Drops system messages and tool results.
+ */
+function keepTextParts(messages: ChatUIMessage[]): ChatUIMessage[] {
+  return messages.flatMap((message) => {
+    if (message.role !== 'user' && message.role !== 'assistant') return [];
+    const parts = message.parts.filter(
+      (part) => part.type === 'text' || (message.role === 'user' && part.type === 'data-client'),
+    );
+    return parts.length > 0 ? [{ ...message, parts }] : [];
+  });
+}
+
+/** The 413 message when the conversation is over a length limit, else null. */
+function checkLength(messages: ChatUIMessage[], limits: ReturnType<typeof aiChatLimits>) {
+  let userMessages = 0;
+  let total = 0;
+  for (const message of messages) {
+    const chars = message.parts.reduce(
+      (sum, part) => sum + (part.type === 'text' ? part.text.length : JSON.stringify(part).length),
+      0,
+    );
+    total += chars;
+    if (message.role !== 'user') continue;
+    userMessages++;
+    if (chars > limits.maxMessageChars) return 'This question is too long. Please shorten it.';
+  }
+  if (userMessages > limits.maxUserMessages || total > limits.maxConversationChars) {
+    return 'This conversation is too long. Please start a new chat.';
+  }
+  return null;
+}
+
+/** A stable ID for a client that doesn't reveal its IP. */
+function safetyId(key: string, secret: string) {
+  return createHmac('sha256', secret).update(key).digest('hex').slice(0, 32);
 }
 
 /** A tool that searches one docs version. */
@@ -124,11 +260,19 @@ function createSearchTool(searchServer: Promise<Document<CustomDocument>>) {
     description: 'Search the docs content and return raw JSON results.',
     inputSchema: z.object({
       query: z.string(),
-      limit: z.number().int().min(1).max(100).default(10),
+      limit: z.number().int().min(1).max(8).default(5),
     }),
     async execute({ query, limit }): Promise<InferToolOutput<SearchTool>> {
       const search = await searchServer;
-      return await search.searchAsync(query, { limit, merge: true, enrich: true });
+      const results = await search.searchAsync(query, { limit, merge: true, enrich: true });
+      return results.map((result) =>
+        result.doc
+          ? {
+              ...result,
+              doc: { ...result.doc, content: result.doc.content.slice(0, maxResultChars) },
+            }
+          : result,
+      );
     },
   }) satisfies SearchTool;
 }
