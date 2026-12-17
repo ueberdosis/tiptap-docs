@@ -1,7 +1,7 @@
 'use client';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, type InferUITool, type Tool, type UIMessage } from 'ai';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { VersionName } from '@/lib/versions';
 import { type AIChatClientData, AIChatProvider, AIChatSearch } from './chat';
 
@@ -20,8 +20,9 @@ export type ChatUIMessage = UIMessage<
 
 /** The chat state for one docs version. Its search covers only the pages of `version`. */
 export function AIChat({ children, version }: { children: ReactNode; version: VersionName }) {
+  const [id, setId] = useState(() => crypto.randomUUID());
   const chat = useChat<ChatUIMessage>({
-    id: 'search',
+    id,
     throttle: 40,
     transport: new DefaultChatTransport({
       api: '/docs/api/chat',
@@ -30,7 +31,11 @@ export function AIChat({ children, version }: { children: ReactNode; version: Ve
   });
 
   return (
-    <AIChatProvider chat={chat} renderPart={renderPart}>
+    <AIChatProvider
+      chat={chat}
+      onNewChat={() => setId(crypto.randomUUID())}
+      renderPart={renderPart}
+    >
       {children}
     </AIChatProvider>
   );
