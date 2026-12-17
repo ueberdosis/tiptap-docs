@@ -34,7 +34,7 @@ function link(value: string, pages: Set<string>) {
 const urlPattern =
   /(?:\b[a-z][\w+.-]{0,20}:\/\/|\/\/|\/docs\b|(?<![@\w.-])localhost\b|(?<![@\w.-])[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|dev|app|internal|local|lan|test|corp|cloud|intranet|example)\b|(?<![@\w.-])[\w.-]+:\d+\/)[^\s<>"'`()]*/gi;
 const credential =
-  /\b[\w-]{0,64}(?:api[ _-]?key|access[ _-]?key|password|passwd|secret(?:[ _-]?key)?|token|authorization|cookie|private[ _-]?key|credentials?)["'`]*\s*(?:[:=]|\bis\b)\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s,;]+)/gi;
+  /\b[\w-]{0,64}(?:api[ _-]?key|access[ _-]?key|password|passwd|secret(?:[ _-]?key)?|token|authorization|cookie|private[ _-]?key|credentials?)["'`]*\s*(?:[:=]|\bis\b(?:[ \t]*[:=])?)\s*(?:token[ \t]+)?(?:"[^"\n]*"|'[^'\n]*'|`[^`\n]*`|[^\s,;]+)/gi;
 const token =
   /\b(?:sk[-_]|pk_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AKIA|AIza|ph[cxp]_)[\w.-]+|\beyJ[\w-]+\.[\w-]+\.[\w-]+/g;
 

@@ -219,13 +219,14 @@ test('chat metrics with a local PostHog receiver', async (t) => {
       id: 'secret-id-follow-up',
       parts: [
         { type: 'text', text: 'What about sk-' },
-        { type: 'text', text: 'secret-key?' },
+        { type: 'text', text: 'secret-key? My API key is: secret-value' },
       ],
     },
     new Set(),
   );
   await followUp.accept();
-  followUp.text('Use a token: sk-secret-key');
+  followUp.text('Use a token: sk-secret-key. Authorization: Token ');
+  followUp.text('secret-header');
   followUp.finish('completed');
   await followUp.flush();
   const turns = events.filter((e) => e.event === 'docs_chat_turn').map((e) => e.properties);
@@ -233,7 +234,7 @@ test('chat metrics with a local PostHog receiver', async (t) => {
     turns.map((t) => [t.$ai_session_id, t.question, t.answer]),
     [
       [session, 'How do I use Link? [email]', 'Use Link. [credential]'],
-      [session, 'What about [credential]?', 'Use a [credential]'],
+      [session, 'What about [credential]? My [credential]', 'Use a [credential] [credential]'],
     ],
   );
   assert.notEqual(turns[0].question_id, turns[1].question_id);
@@ -349,6 +350,8 @@ test('redacts private data and keeps short API names and known docs paths', asyn
   const clean = (text: string) => sanitizeChatText(text, pages);
   const api = 'Next.js 15 with `@tiptap/react`, `editor.isActive()` and `setContent()`';
   assert.equal(clean(api), api);
+  assert.equal(clean('My API key is: demo-value'), 'My [credential]');
+  assert.equal(clean('Authorization: Token demo-value'), '[credential]');
   assert.equal(clean(longPath), longPath);
   assert.equal(clean('-   ```ts\nsecret\n```'), '[code]');
   assert.equal(clean('Before\n```ts\nsecret\n```\nAfter'), 'Before\n[code]\nAfter');
