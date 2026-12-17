@@ -1,0 +1,119 @@
+---
+title: Read the document profile
+keywords: [document profile, schema, server schema]
+meta:
+  title: Document profiles | Tiptap Collaboration Docs
+  description: Read the profile a document is linked to over the collaboration connection, with the schema of each of its fields. Learn more in the docs!
+  category: Collaboration
+---
+
+A document profile is a document type of your app, for example `contract` or `blogpost`. Each version of a profile defines the fields of that document type, with the schema of the editor bound to each field. A document is linked to one version of one profile.
+
+An editor reads the profile of the document it has open over its collaboration connection, with [stateless messages](/docs/collaboration/provider/events). The token of the connection is enough. No access to the REST API is needed.
+
+## Request the profile
+
+Send a `documentProfile.get` message after the provider has connected. The server sends exactly one answer, only to the connection that asked.
+
+```js
+const requestId = crypto.randomUUID()
+
+provider.on('stateless', ({ payload }) => {
+  const message = JSON.parse(payload)
+
+  if (message.requestId !== requestId) {
+    return
+  }
+
+  if (message.event === 'documentProfile') {
+    // message.profile is null when the document has no profile
+    console.log(message.profile, message.version, message.fields)
+  } else {
+    // documentProfile.denied or documentProfile.error
+    console.error(message.message)
+  }
+})
+
+provider.sendStateless(JSON.stringify({ action: 'documentProfile.get', requestId }))
+```
+
+| Field       | Required | Description                                                                                                     |
+| ----------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| `action`    | Yes      | `documentProfile.get`                                                                                           |
+| `requestId` | Yes      | A string of at most 64 characters that you choose. The server copies it to its answer.                          |
+| `version`   | No       | A version number of the linked profile. Without it, you get the version that the document is linked to.         |
+
+## Answers
+
+### The document is linked to a profile
+
+```json
+{
+  "event": "documentProfile",
+  "requestId": "b7f3",
+  "profile": "contract",
+  "version": 3,
+  "latestVersion": 4,
+  "fields": {
+    "title": { "schema": { "type": "prosemirror", "typeVersion": 1, "definition": {} } },
+    "*": { "schema": { "type": "prosemirror", "typeVersion": 1, "definition": {} } }
+  }
+}
+```
+
+| Field           | Description                                                                                                           |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `profile`       | The name of the profile.                                                                                              |
+| `version`       | The version in this answer: the one you asked for, or the one the document is linked to.                              |
+| `latestVersion` | The newest version of the profile. It is higher than the linked version when the document can be upgraded.            |
+| `fields`        | Every field of the version, keyed by field name. Each entry has the serialized `schema` of the editor for that field. |
+
+The `*` entry, when the version has one, covers every field without an entry of its own.
+
+### The document is not linked to a profile
+
+```json
+{ "event": "documentProfile", "requestId": "b7f3", "profile": null }
+```
+
+### The connection is not allowed to read the document
+
+```json
+{ "event": "documentProfile.denied", "requestId": "b7f3", "message": "…" }
+```
+
+The server answers with the profile only when the token of the connection grants `Documents:Read` or `Documents:Write` on the document. A connection that can only comment (`Documents:Comment`) receives `documentProfile.denied`. See [Authenticate](/docs/collaboration/getting-started/authenticate) for the permissions.
+
+### The request cannot be answered
+
+```json
+{ "event": "documentProfile.error", "requestId": "b7f3", "code": "version_not_found", "message": "…" }
+```
+
+| `code`              | When                                                                                                                              |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_request`   | `requestId` or `version` is missing or has the wrong type. When `requestId` itself is unusable, the answer has no `requestId`.     |
+| `version_not_found` | The linked profile has no such version.                                                                                           |
+| `internal_error`    | The server failed while answering. Send the request again.                                                                        |
+
+## React to a changed profile
+
+When a document is linked to a profile, or moved to another version, the server sends `documentProfile.changed` to every connection of that document:
+
+```json
+{ "event": "documentProfile.changed", "profile": "contract", "version": 4 }
+```
+
+The message does not carry the schemas. Send `documentProfile.get` again to load them.
+
+```js
+provider.on('stateless', ({ payload }) => {
+  const message = JSON.parse(payload)
+
+  if (message.event === 'documentProfile.changed') {
+    provider.sendStateless(
+      JSON.stringify({ action: 'documentProfile.get', requestId: crypto.randomUUID() }),
+    )
+  }
+})
+```
