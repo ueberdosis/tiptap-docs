@@ -28,6 +28,8 @@ type FilterState = {
   facets: FacetSelection;
   /** Lower-case search text, empty for none. */
   query: string;
+  /** True while a filter button, a facet or the search text narrows the items. */
+  filtered: boolean;
   report: Report;
 };
 
@@ -35,6 +37,7 @@ const FilterContext = createContext<FilterState>({
   selected: null,
   facets: {},
   query: '',
+  filtered: false,
   report: () => {},
 });
 
@@ -215,15 +218,17 @@ export function CardFilterRoot({
     { label: 'All', value: null },
     ...options,
   ];
-  const state = useMemo(
-    () => ({
+  const state = useMemo(() => {
+    const query = search ? text.trim().toLowerCase() : '';
+    const facetSelected = Object.values(selectedFacets).some((values) => values.length > 0);
+    return {
       selected,
       facets: selectedFacets,
-      query: search ? text.trim().toLowerCase() : '',
+      query,
+      filtered: selected !== null || facetSelected || query !== '',
       report,
-    }),
-    [selected, selectedFacets, search, text, report],
-  );
+    };
+  }, [selected, selectedFacets, search, text, report]);
   const hasFacets = facets.length > 0;
   const { sentinel, bar, stuck } = useStuck(hasFacets);
 
@@ -386,6 +391,15 @@ export function CardFilterItem({ filter = [], facets = {}, children }: CardFilte
       {children}
     </div>
   );
+}
+
+/**
+ * Shows `children` only while nothing is filtered, for example a row of picks above the full list.
+ * Cards in it are not `CardFilterItem`s, so filter results and the count show each card once.
+ */
+export function CardFilterUnfiltered({ children }: { children?: ReactNode }) {
+  const { filtered } = use(FilterContext);
+  return <div className={filtered ? 'hidden' : 'contents'}>{children}</div>;
 }
 
 /** Wraps part of the content, for example a heading and its cards. Hides when no item in it is visible. */

@@ -361,6 +361,8 @@ const incidents = pathCatalog('Incidents', (pages, fail) => {
 });
 
 type FeatureEntry = (typeof featureCatalog.entries)[number];
+/** What a card shows. Highlight cards that are no entry have no group. */
+type FeatureCardData = Omit<FeatureEntry, 'group'>;
 
 /**
  * Checks that the catalog is used in the latest docs, every entry has a known icon and every
@@ -381,7 +383,24 @@ const checkFeatureCatalog = ({ options, fail }: BuildContext) => {
   for (const name of nodeKits) {
     if (!names.has(name)) fail(`node kit "${name}" is not a catalog entry`);
   }
+  for (const highlight of featureCatalog.highlights) {
+    if (typeof highlight === 'string' && !names.has(highlight)) {
+      fail(`highlight "${highlight}" is not a catalog entry`);
+    }
+    if (typeof highlight !== 'string' && !isIcon(highlight.icon)) {
+      fail(`highlight "${highlight.name}" has an icon that is not a brand or lucide-react icon`);
+    }
+  }
 };
+
+/**
+ * A highlight is an entry by name, or its own card for a product the catalog lists in parts, such
+ * as Conversion with one entry per format.
+ */
+const highlightCard = (highlight: (typeof featureCatalog.highlights)[number]): FeatureCardData =>
+  typeof highlight === 'string'
+    ? (featureCatalog.entries.find((entry) => entry.name === highlight) as FeatureEntry)
+    : highlight;
 
 /** An entry without a status label is stable. */
 const stable = { value: 'stable', label: 'Stable' };
@@ -438,13 +457,13 @@ const entryFacets = (entry: FeatureEntry) => ({
   type: featureType(entry),
 });
 
-const featureCard = (entry: FeatureEntry) =>
+const featureCard = (entry: FeatureCardData) =>
   cardMdx(
     { href: entry.url, icon: entry.icon, title: entry.name, tags: entry.tags },
     entry.description,
   );
 
-const featureIcons = (entries: FeatureEntry[]) =>
+const featureIcons = (entries: FeatureCardData[]) =>
   [...new Set(entries.map(({ icon }) => icon))].sort();
 
 /**
@@ -455,8 +474,23 @@ const featureIcons = (entries: FeatureEntry[]) =>
 const featureCatalogGrid = 'grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-3 [&_[data-card]]:col-auto';
 
 /**
+ * The highlights: an `h2` and the cards Tiptap shows first. They repeat cards of the full list, so
+ * they hide while the reader filters or searches.
+ */
+const featureHighlights = () => [
+  '<CardFilter.Unfiltered>',
+  '',
+  '## Highlights [#highlights]',
+  '',
+  `<Cards className="${featureCatalogGrid}">`,
+  ...featureCatalog.highlights.map(highlightCard).flatMap(featureCard),
+  '</Cards>',
+  '</CardFilter.Unfiltered>',
+];
+
+/**
  * Every entry of `feature-catalog.json`: a `CardFilter` with search and dropdowns for plan, status
- * and industry, and one group per catalog group with an `h2`.
+ * and industry. First the highlights, then one group per catalog group with an `h2`.
  */
 const featureCatalogAll: Catalog = {
   tag: 'FeatureCatalog',
@@ -465,6 +499,7 @@ const featureCatalogAll: Catalog = {
     checkFeatureCatalog(context);
     const lines = [
       `<CardFilter facets={${JSON.stringify(featureFacets())}} search empty="No features match your filters.">`,
+      ...featureHighlights(),
     ];
     for (const group of featureCatalog.groups) {
       lines.push(
@@ -484,7 +519,8 @@ const featureCatalogAll: Catalog = {
       lines.push('</Cards>', '</CardFilter.Group>');
     }
     lines.push('</CardFilter>');
-    return { mdx: lines.join('\n'), icons: featureIcons(featureCatalog.entries) };
+    const cards = [...featureCatalog.entries, ...featureCatalog.highlights.map(highlightCard)];
+    return { mdx: lines.join('\n'), icons: featureIcons(cards) };
   },
 };
 

@@ -4,6 +4,11 @@ export type FeatureCatalogData = {
   plans: { value: string; label: string }[];
   /** Industry filters: `value` for the URL, `label` for the option, `features` by entry `name`. */
   industries: { value: string; label: string; features: string[] }[];
+  /**
+   * Cards shown first, in this order, while no filter or search is active: an entry by `name`, or
+   * a card of its own for a product the catalog lists in parts.
+   */
+  highlights: (string | Omit<FeatureCatalogData['entries'][number], 'group'>)[];
   /** Groups in page order. */
   groups: { id: string; title: string }[];
   /** Entries in page order, grouped by `group`. */
