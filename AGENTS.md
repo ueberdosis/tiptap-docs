@@ -14,7 +14,7 @@ New content goes to latest only.
 ### Labels
 
 - Tag a page in its frontmatter (`start`, `team`, `addon`, `restricted`, `mit`; `alpha`, `beta`, `deprecated`).
-- The sidebar shows one grey label per entry, in this order: Deprecated, Paid, New. Paid stands for any plan, add-on or the pilot program; the page header names which. Open source stays unlabeled. Alpha and Beta show in the page header, not in the sidebar.
+- The sidebar shows one grey label per entry, in this order: Deprecated, Paid, New. Paid stands for any plan, add-on or the pilot program; the page header names which. Open source stays unlabeled, except an open source entry inside a group labeled Paid, which gets "Open source" so it does not read as paid. Alpha and Beta show in the page header, not in the sidebar.
 - "New" carries a date and goes away after 90 days. In frontmatter, `- type: new` with `since: '2026-10-01'`. In a sidebar, `newSince: '2026-10-01'` on the entry.
 
 ### Search keywords
