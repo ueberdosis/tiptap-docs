@@ -20,8 +20,8 @@ export type FeatureCardProps = {
    * narrow.
    */
   imagePosition?: 'top' | 'side';
-  /** Small icon URL, shown next to the tags. */
-  icon?: string;
+  /** Image URL, or an icon element, which gets the same frame as in a `Card`. Next to the tags. */
+  icon?: ReactNode;
   /** Small label above the title. */
   label?: string;
   title: ReactNode;
@@ -76,8 +76,14 @@ export function FeatureCard({
     <>
       {icon && (
         <div className="not-prose mb-4 flex items-center justify-between gap-4">
-          {/* biome-ignore lint/performance/noImgElement: `icon` is a URL without a known size */}
-          <img src={icon} alt="" className="size-6" />
+          {typeof icon === 'string' ? (
+            // biome-ignore lint/performance/noImgElement: `icon` is a URL without a known size
+            <img src={icon} alt="" className="size-6" />
+          ) : (
+            <div className="w-fit rounded-lg border bg-fd-muted p-1.5 text-fd-muted-foreground shadow-md [&_svg]:size-4">
+              {icon}
+            </div>
+          )}
           {tags.length > 0 && <Tags tags={tags} />}
         </div>
       )}
