@@ -1,0 +1,275 @@
+---
+title: Edit a note in a popover
+description: Let the user change a note in a popover next to its number, with every change in the document at once.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Edit a note in a popover | Tiptap Footnotes Docs
+  description: Let the user change a note in a popover next to its number, with every change in the document at once.
+  category: Footnotes
+---
+
+<Intro>
+Open a small editor when the user clicks the number of a note, so they can change the note without leaving the sentence.
+</Intro>
+
+To see a similar popover, choose "Edit in place" in the demo of [Preview a note on hover](/docs/footnotes/guides/hover-preview).
+
+{/* steps */}
+1. **List the extensions for the note.** The small editor needs the same extensions as your [main editor](/docs/footnotes/install#first-editor), with the same options, but without Footnotes:
+
+   ```ts title="note-extensions.ts"
+   import StarterKit from '@tiptap/starter-kit'
+
+   // Undo and the empty last paragraph belong to the main editor
+   export const noteExtensions = [StarterKit.configure({ undoRedo: false, trailingNode: false })]
+   ```
+
+   If your main editor has more extensions for text, such as Highlight, add them here too. Otherwise, the small editor cannot open a note with highlighted text.
+
+2. **Connect the note to the document.** One function writes each change into the document, the other shows the note in the small editor:
+
+   ```ts title="note-changes.ts"
+   import type { Editor } from '@tiptap/core'
+   import { Fragment } from '@tiptap/pm/model'
+   import type { Transaction } from '@tiptap/pm/state'
+   import { Step, StepMap } from '@tiptap/pm/transform'
+   import { footnoteAt } from '@tiptap-pro/extension-footnotes'
+
+   const readState = (editor: Editor) => editor.state
+   const dispatch = (editor: Editor, tr: Transaction) => editor.view.dispatch(tr)
+
+   /**
+    * Repeats changes from the note editor in the document. Settings that the note editor does not
+    * know, such as a list that Pages keeps on one page, stay as they are.
+    */
+   export function writeNote(editor: Editor, footnoteId: string, changes: Transaction[]) {
+     const { doc, schema, tr } = readState(editor)
+     // Looked up each time, because edits in the text move the note
+     const note = footnoteAt(doc, footnoteId)
+
+     if (!note) {
+       return
+     }
+
+     // Position 0 in the note editor is the start of the note in the document
+     const offset = StepMap.offset(note.pos + 1)
+
+     for (const step of changes.flatMap(change => change.steps)) {
+       const moved = Step.fromJSON(schema, step.toJSON()).map(offset)
+
+       if (moved) {
+         tr.step(moved)
+       }
+     }
+
+     dispatch(editor, tr)
+   }
+
+   /** Shows the note in the note editor. Returns `false` when the note was deleted. */
+   export function showNote(editor: Editor, footnoteId: string, noteEditor: Editor) {
+     const note = footnoteAt(readState(editor).doc, footnoteId)
+
+     if (!note) {
+       return false
+     }
+
+     const { doc, schema, tr } = noteEditor.state
+     const content = Fragment.fromJSON(schema, note.node.content.toJSON())
+     const start = doc.content.findDiffStart(content)
+     const end = doc.content.findDiffEnd(content)
+
+     // Replaces only what differs, so the cursor stays
+     if (start !== null && end !== null) {
+       // With repeated letters, the end can be found before the start
+       const overlap = Math.max(0, start - Math.min(end.a, end.b))
+
+       tr.replace(start, end.a + overlap, doc.copy(content).slice(start, end.b + overlap))
+       // Keeps Tiptap from writing this change back, and from clearing the format of an empty note
+       tr.setMeta('preventUpdate', true).setMeta('preventClearDocument', true)
+       noteEditor.view.dispatch(tr)
+     }
+
+     return true
+   }
+   ```
+
+3. **Open the popover.** This function creates the small editor and keeps it in step with the document:
+
+   ```ts title="open-note-editor.ts"
+   import { Editor, Extension } from '@tiptap/core'
+
+   import { showNote, writeNote } from './note-changes'
+   import { noteExtensions } from './note-extensions'
+
+   export function openNoteEditor(editor: Editor, footnoteId: string, click: MouseEvent) {
+     const popover = document.createElement('div')
+
+     popover.className = 'note-popover'
+     // The browser closes it on a click outside
+     popover.popover = 'auto'
+     document.body.append(popover)
+
+     const run = (action: () => void) => () => {
+       action()
+       return true
+     }
+     const NoteKeys = Extension.create({
+       name: 'noteKeys',
+       addKeyboardShortcuts: () => ({
+         'Mod-z': run(() => editor.commands.undo()),
+         'Shift-Mod-z': run(() => editor.commands.redo()),
+         'Mod-y': run(() => editor.commands.redo()),
+         Escape: run(() => popover.hidePopover()),
+       }),
+     })
+
+     const noteEditor = new Editor({
+       element: popover,
+       editable: editor.isEditable,
+       extensions: [...noteExtensions, NoteKeys],
+     })
+
+     const close = () => {
+       noteEditor.destroy()
+       popover.remove()
+     }
+
+     const refresh = () => {
+       if (!noteEditor.isDestroyed && !showNote(editor, footnoteId, noteEditor)) {
+         close()
+       }
+     }
+
+     refresh()
+
+     noteEditor.on('update', ({ transaction, appendedTransactions }) => {
+       writeNote(editor, footnoteId, [transaction, ...appendedTransactions])
+       // Takes the change back when the main editor refused it
+       refresh()
+     })
+
+     popover.addEventListener('toggle', ({ newState }) => {
+       if (newState === 'closed') {
+         close()
+       }
+     })
+
+     popover.showPopover()
+     popover.style.left = `${Math.min(click.clientX, window.innerWidth - popover.offsetWidth)}px`
+     popover.style.top = `${Math.min(click.clientY, window.innerHeight - popover.offsetHeight)}px`
+     noteEditor.commands.focus('end')
+
+     return { refresh, close }
+   }
+   ```
+
+4. **React to clicks on a number.** The extension opens the popover and updates it after each change in the document:
+
+   ```ts title="note-popover.ts"
+   import { Extension } from '@tiptap/core'
+   import { Plugin } from '@tiptap/pm/state'
+
+   import { openNoteEditor } from './open-note-editor'
+
+   function clickedNote({ target }: MouseEvent) {
+     const number =
+       target instanceof Element ? target.closest('[data-tt-footnotes-reference]') : null
+
+     return number?.getAttribute('data-tt-footnotes-reference')
+   }
+
+   export const NotePopover = Extension.create({
+     name: 'notePopover',
+
+     addProseMirrorPlugins() {
+       const { editor } = this
+       let opened: ReturnType<typeof openNoteEditor> | null = null
+
+       return [
+         new Plugin({
+           props: {
+             handleDOMEvents: {
+               // Keeps the editor from selecting the number or going to the note
+               mousedown: (_view, event) => {
+                 if (clickedNote(event)) {
+                   event.preventDefault()
+                 }
+               },
+               click: (_view, event) => {
+                 const footnoteId = clickedNote(event)
+
+                 if (footnoteId) {
+                   opened?.close()
+                   opened = openNoteEditor(editor, footnoteId, event)
+                 }
+               },
+             },
+           },
+           view: () => ({
+             update: () => opened?.refresh(),
+             destroy: () => opened?.close(),
+           }),
+         }),
+       ]
+     },
+   })
+   ```
+
+5. **Add the styles.** Without `inset` and `margin`, the browser puts the popover in the middle of the window:
+
+   ```css title="note-popover.css"
+   .note-popover {
+     inset: auto;
+     width: 20rem;
+     max-height: 12rem;
+     margin: 0;
+     padding: 0.5rem 0.75rem;
+     border: 1px solid #ccc;
+     border-radius: 0.5rem;
+     background: white;
+     color: #222;
+     font-size: 0.875rem;
+   }
+
+   .note-popover p {
+     margin: 0;
+   }
+   ```
+
+6. **Add the extension to your main editor.** This is the same in React:
+
+   ```ts
+   import { Footnotes } from '@tiptap-pro/extension-footnotes'
+   import StarterKit from '@tiptap/starter-kit'
+
+   import { NotePopover } from './note-popover'
+
+   const extensions = [
+     StarterKit,
+     Footnotes.configure({ defaultPlacement: 'footnote' }),
+     NotePopover,
+   ]
+   ```
+
+Click a number and type. The editor writes each change into the note in the document too.
+
+## Undo and changes from elsewhere
+
+When the user presses undo or redo in the popover, the main editor runs it, so it can also undo a change in the text around the note. When someone changes the note elsewhere, the popover shows the new text. When someone deletes the note, the popover closes.
+
+## With Pages
+
+When you use [Pages](/docs/pages/extension-behavior/footnotes), read and change [the document instead of the pages](/docs/pages/positions-and-events/writing). Replace `readState` and `dispatch` in `note-changes.ts`:
+
+```ts
+const readState = (editor: Editor) =>
+  editor.storage.pagination.engine?.getSourceState() ?? editor.state
+const dispatch = (editor: Editor, tr: Transaction) =>
+  editor.storage.pagination.engine?.dispatchSourceTransaction(tr)
+```
+
+When the user clicks a number, your `onReferenceClick` then opens the popover instead of moving the cursor to the note at the foot of the page.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-footnotes/docs/guides/edit-in-popover.md. Change it there: the next sync overwrites edits made here. */}

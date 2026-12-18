@@ -1,0 +1,190 @@
+---
+title: Your own DOCX converter
+description: Read and write the sections, headers, page numbers, table rows and page color of a .docx file in your own converter.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Your own DOCX converter | Tiptap Pages Docs
+  description: Read and write the sections, headers, page numbers, table rows and page color of a .docx file in your own converter.
+  category: Pages
+---
+
+<Intro>
+Translate the page setup of a document to and from a .docx file in a converter you write yourself. If you do not need your own, use the [Word import and export](/docs/pages/guides/word) of Conversion v3, which is coming soon.
+</Intro>
+
+Your converter reads and writes the XML, and Pages translates the values. The values use the names from the file: `<w:pgSz w:w="11906" w:h="16838"/>` is `pgSz: { w: 11906, h: 16838 }`. Pass lengths as numbers in twips, as in the file.
+
+## Read sections
+
+Word describes a [section](/docs/pages/layout/sections) at its end, in `w:sectPr`. Pages needs a section break in front of it, which this function adds:
+
+```ts
+import { sectionBreaksFromOoxml } from '@tiptap-pro/extension-pagination'
+import type { OoxmlBackground, OoxmlSectionProperties } from '@tiptap-pro/extension-pagination'
+import type { JSONContent } from '@tiptap/core'
+
+interface WordSection {
+  properties: OoxmlSectionProperties
+  blocks: JSONContent[]
+}
+
+function toDocument(sections: WordSection[], background?: OoxmlBackground): JSONContent {
+  const breaks = sectionBreaksFromOoxml(
+    sections.map(section => section.properties),
+    { background },
+  )
+
+  return {
+    type: 'doc',
+    content: sections.flatMap((section, index) => [breaks[index], ...section.blocks]),
+  }
+}
+
+const report = toDocument(
+  [
+    {
+      properties: {
+        pgSz: { w: 11906, h: 16838 },
+        pgMar: { top: 1440, right: 1440, bottom: 1440, left: 1440 },
+        pgNumType: { fmt: { val: 'lowerRoman' }, start: 1 },
+      },
+      blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Annual report 2026' }] }],
+    },
+  ],
+  { color: 'FDF6E3' },
+)
+```
+
+The last argument is the page color from `w:background`. Leave it out when the file has none.
+
+## Write sections
+
+To get these values back from stored JSON, use this function. The file `extensions.ts` contains your [extensions and page setup](/docs/pages/guides/on-a-server):
+
+```ts
+import {
+  createSourceSchema,
+  documentPageSetup,
+  toOoxmlBackground,
+  toOoxmlSections,
+} from '@tiptap-pro/extension-pagination'
+import type { JSONContent } from '@tiptap/core'
+import { extensions, setup } from './extensions.js'
+
+const schema = createSourceSchema(extensions)
+
+export function toWordSections(json: JSONContent) {
+  const doc = schema.nodeFromJSON(json)
+  const { theme } = documentPageSetup(doc) ?? setup
+
+  return {
+    sections: toOoxmlSections(doc, setup),
+    background: toOoxmlBackground(theme),
+  }
+}
+```
+
+Each section has the `properties` for its `w:sectPr`. Write the `w:sectPr` into the last paragraph of the section, or, for the last section, at the end of `w:body`. If a section ends with a table, add an empty paragraph after it, or Word ignores the section.
+
+The blocks of a section start at `startBlockIndex` and end before `endBlockIndex`. Skip the `sectionBreak` node at the start and the `footnoteCollection` nodes at the end. One contains the footnotes, another the endnotes.
+
+If `background` is `null`, leave out `w:background`. Otherwise also add `w:displayBackgroundShape` to the file's settings, or Word hides the color.
+
+## Headers and footers
+
+To read headers and footers too, build each break with `sectionBreakJSON()` instead:
+
+```ts
+import {
+  fromOoxmlBackground,
+  fromOoxmlSectionProperties,
+  sectionBreakJSON,
+} from '@tiptap-pro/extension-pagination'
+
+const { setup, kind } = fromOoxmlSectionProperties({
+  type: 'nextPage',
+  pgSz: { w: 11906, h: 16838 },
+  pgMar: { top: 1440, right: 1440, bottom: 1440, left: 1440 },
+})
+
+const sectionBreak = sectionBreakJSON({
+  // The first section holds the page color of the document
+  setup: { ...setup, theme: { ...setup.theme, page: fromOoxmlBackground({ color: 'FDF6E3' }) } },
+  kind,
+  // True when the w:sectPr contains w:titlePg
+  differentFirstPage: true,
+  // True when the settings of the file contain w:evenAndOddHeaders
+  differentOddEven: false,
+  headers: {
+    default: [{ type: 'paragraph', content: [{ type: 'text', text: 'Annual report 2026' }] }],
+  },
+})
+```
+
+To write them, go through the `pageFurniture` nodes in each `sectionBreak`. Their `zone` is `'header'` or `'footer'`, and their `slot` is the `w:type` in Word: `'default'`, `'first'` or `'even'`.
+
+The `properties` do not contain these settings, so translate them to and from the attributes of the `sectionBreak`:
+
+| In Word                                | Attribute of `sectionBreak`                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `w:titlePg`                            | `differentFirstPage`                                                                       |
+| `w:evenAndOddHeaders` in the settings  | `differentOddEven`                                                                         |
+| `w:header` and `w:footer` in `w:pgMar` | `headerOffset` and `footerOffset`, in pixels. A pixel is 15 twips, and `null` is 709 twips |
+
+A page number is a field in Word, and a node such as `{ type: 'pageNumber', attrs: { kind: 'page' } }` in Pages:
+
+| Field in Word  | `kind` in Pages  |
+| -------------- | ---------------- |
+| `PAGE`         | `'page'`         |
+| `NUMPAGES`     | `'pages'`        |
+| `SECTIONPAGES` | `'sectionPages'` |
+
+## Table rows
+
+To keep repeated header rows, and rows that stay on one page, pass the flags from the `w:trPr` of every row:
+
+```ts
+import { fromOoxmlRowProperties } from '@tiptap-pro/extension-pagination'
+import type { OoxmlRowProperties } from '@tiptap-pro/extension-pagination'
+import type { JSONContent } from '@tiptap/core'
+
+function withRowProperties(table: JSONContent, flags: Partial<OoxmlRowProperties>[]): JSONContent {
+  const read = fromOoxmlRowProperties(flags)
+
+  return {
+    ...table,
+    attrs: { ...table.attrs, ...read.table },
+    content: table.content?.map((row, index) => ({
+      ...row,
+      attrs: { ...row.attrs, ...read.rows[index]?.attrs },
+      // Pages repeats only rows of header cells
+      content: read.rows[index]?.headerCells
+        ? row.content?.map(cell => ({ ...cell, type: 'tableHeader' }))
+        : row.content,
+    })),
+  }
+}
+```
+
+For a header row and a row that stays on one page, `flags` is `[{ tblHeader: true }, { cantSplit: true }]`. To get them back, pass the table node to `toOoxmlRowProperties()`.
+
+## All functions
+
+| Function                       | Takes                                                                                                                | Returns                                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `sectionBreaksFromOoxml()`     | `OoxmlSectionProperties[]`, and optional `SectionBreaksFromOoxmlOptions` with the `background`                       | The section breaks as JSON                                                               |
+| `toOoxmlSections()`            | The document, and a page setup for a document without one                                                            | `OoxmlSection[]`                                                                         |
+| `fromOoxmlSectionProperties()` | `OoxmlSectionProperties`, and an optional `NameNumberFormatDefinition`, a function that names a custom number format | `setup` and `kind`                                                                       |
+| `toOoxmlSectionProperties()`   | A page setup, and optionally where the section starts                                                                | `OoxmlSectionProperties`, with the numbering of notes as `OoxmlNoteProperties`           |
+| `fromOoxmlBackground()`        | `OoxmlBackground`                                                                                                    | The color, or `null`                                                                     |
+| `toOoxmlBackground()`          | The `theme` of the first section                                                                                     | `OoxmlBackground`, or `null`                                                             |
+| `fromOoxmlRowProperties()`     | `OoxmlRowProperties` of each row                                                                                     | `TablePaginationFromOoxml`, the attributes of the table and its rows                     |
+| `toOoxmlRowProperties()`       | A table node                                                                                                         | `OoxmlRowProperties[]`                                                                   |
+| `fromOoxmlListParagraphs()`    | `OoxmlParagraphKeeps` of each paragraph                                                                              | The attributes of the list                                                               |
+| `toOoxmlListParagraphs()`      | A list node                                                                                                          | `OoxmlParagraphKeeps[]`, one entry per paragraph, also for nested lists                  |
+| `fromOoxmlColumnLayoutRow()`   | `cantSplit` of the row                                                                                               | The attributes of the column layout                                                      |
+| `toOoxmlColumnLayoutRow()`     | A column layout node from the Columns extension                                                                      | `cantSplit` for a table with one row and no borders, which takes the place of the layout |
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/guides/own-docx-converter.md. Change it there: the next sync overwrites edits made here. */}

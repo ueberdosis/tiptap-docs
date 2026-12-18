@@ -1,0 +1,178 @@
+---
+title: Move between notes
+description: Let a click on a number lead to its note and back, and build a toolbar that knows the note at the cursor.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Move between notes | Tiptap Footnotes Docs
+  description: Let a click on a number lead to its note and back, and build a toolbar that knows the note at the cursor.
+  category: Footnotes
+---
+
+<Intro>
+Take the user from a number in the text to its note and back, with a click or from a toolbar.
+</Intro>
+
+## Click on a number
+
+Set `onReferenceClick` for the number in the text and `onNoteMarkClick` for the number in front of the note. The editor passes both functions the `footnoteId`, the id that a note shares with its number in the text. In React, the two functions read the editor from a ref.
+
+This example replaces the editor from [Install Footnotes](/docs/footnotes/install#first-editor). Keep the call to `mountFootnoteStyles(document)` from there, because without it the editor shows no number to click:
+
+```ts tab="Vanilla"
+import { Editor } from '@tiptap/core'
+import { Footnotes } from '@tiptap-pro/extension-footnotes'
+import StarterKit from '@tiptap/starter-kit'
+
+const editor: Editor = new Editor({
+  element: document.querySelector('#editor'),
+  extensions: [
+    StarterKit,
+    Footnotes.configure({
+      defaultPlacement: 'footnote',
+      onReferenceClick: ({ footnoteId }) => editor.chain().focus().focusFootnote(footnoteId).run(),
+      onNoteMarkClick: ({ footnoteId }) =>
+        editor.chain().focus().focusFootnoteReference(footnoteId).run(),
+    }),
+  ],
+  content: '<p>The bridge opened in 1893.</p>',
+})
+```
+
+```tsx tab="React"
+'use client'
+
+import type { Editor } from '@tiptap/core'
+import { Footnotes } from '@tiptap-pro/extension-footnotes'
+import { EditorContent, useEditor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import { useRef } from 'react'
+
+export function BridgeEditor() {
+  const editorRef = useRef<Editor | null>(null)
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit,
+      Footnotes.configure({
+        defaultPlacement: 'footnote',
+        onReferenceClick: ({ footnoteId }) =>
+          editorRef.current?.chain().focus().focusFootnote(footnoteId).run() ?? false,
+        onNoteMarkClick: ({ footnoteId }) =>
+          editorRef.current?.chain().focus().focusFootnoteReference(footnoteId).run() ?? false,
+      }),
+    ],
+    content: '<p>The bridge opened in 1893.</p>',
+    immediatelyRender: false,
+    onCreate: ({ editor }) => {
+      editorRef.current = editor
+    },
+  })
+
+  return <EditorContent editor={editor} />
+}
+```
+
+Return `true` when your function handled the click, as `run()` does here. When your function returns `false`, the editor handles the click as a normal click.
+
+When you use [Pages](/docs/pages/extension-behavior/footnotes), you do not need these options. When the user clicks the number in the text, Pages moves the cursor to the note, and a click on the number in front of the note moves it back. Set the options only when a click should do something else.
+
+To show the note next to its number instead, [add a preview on hover](/docs/footnotes/guides/hover-preview).
+
+## Toolbar
+
+This toolbar has a button that inserts a footnote and one that moves the cursor between the note and the text. `footnoteAtSelection()` returns the note at the cursor, or `null`. Its `in` is `'note'` when the cursor is in the note, and `'reference'` when the cursor is next to the number in the text.
+
+In Vanilla JavaScript, your HTML needs two buttons with the ids `insert-footnote` and `follow-note`:
+
+```ts tab="Vanilla"
+import { footnoteAtSelection } from '@tiptap-pro/extension-footnotes'
+
+const insertButton = document.querySelector<HTMLButtonElement>('#insert-footnote')
+const followButton = document.querySelector<HTMLButtonElement>('#follow-note')
+
+if (!insertButton || !followButton) {
+  throw new Error('The page has no buttons for the notes')
+}
+
+insertButton.addEventListener('click', () => {
+  editor.chain().focus().insertFootnote().run()
+})
+
+followButton.addEventListener('click', () => {
+  const note = footnoteAtSelection(editor.state.selection)
+
+  if (note?.in === 'note') {
+    editor.chain().focus().focusFootnoteReference(note.footnoteId).run()
+  } else if (note) {
+    editor.chain().focus().focusFootnote(note.footnoteId).run()
+  }
+})
+
+const updateToolbar = () => {
+  const note = footnoteAtSelection(editor.state.selection)
+
+  insertButton.disabled = !editor.can().insertFootnote()
+  followButton.disabled = !note
+  followButton.textContent = note?.in === 'note' ? 'Back to text' : 'Go to note'
+}
+
+editor.on('transaction', updateToolbar)
+updateToolbar()
+```
+
+```tsx tab="React"
+import type { Editor } from '@tiptap/core'
+import { footnoteAtSelection } from '@tiptap-pro/extension-footnotes'
+import { useEditorState } from '@tiptap/react'
+
+// Render it with {editor && <NoteToolbar editor={editor} />}
+export function NoteToolbar({ editor }: { editor: Editor }) {
+  const { note, canInsert } = useEditorState({
+    editor,
+    selector: ({ editor }) => ({
+      note: footnoteAtSelection(editor.state.selection),
+      canInsert: editor.can().insertFootnote(),
+    }),
+  })
+
+  const followNote = () => {
+    if (note?.in === 'note') {
+      editor.chain().focus().focusFootnoteReference(note.footnoteId).run()
+    } else if (note) {
+      editor.chain().focus().focusFootnote(note.footnoteId).run()
+    }
+  }
+
+  return (
+    <div role="toolbar" aria-label="Notes">
+      <button
+        type="button"
+        disabled={!canInsert}
+        onClick={() => editor.chain().focus().insertFootnote().run()}
+      >
+        Footnote
+      </button>
+      <button type="button" disabled={!note} onClick={followNote}>
+        {note?.in === 'note' ? 'Back to text' : 'Go to note'}
+      </button>
+    </div>
+  )
+}
+```
+
+## Next and previous note
+
+To move the cursor to the next or previous number in the text, call these from two buttons:
+
+```ts
+editor.chain().focus().focusNextFootnote().run()
+editor.chain().focus().focusPreviousFootnote().run()
+```
+
+When the cursor is in a note, both commands start from the number of that note in the text.
+
+To turn a button off at the last or first note, check `editor.can().focusNextFootnote()` or `editor.can().focusPreviousFootnote()` in your toolbar.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-footnotes/docs/notes/navigation.md. Change it there: the next sync overwrites edits made here. */}

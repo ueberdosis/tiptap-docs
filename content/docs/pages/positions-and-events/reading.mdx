@@ -1,0 +1,197 @@
+---
+title: Reading the pages
+description: Show "Page 3 of 12", jump to a page or heading, find the page of a comment and get the text of one page.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Reading the pages | Tiptap Pages Docs
+  description: Show "Page 3 of 12", jump to a page or heading, find the page of a comment and get the text of one page.
+  category: Pages
+---
+
+<Intro>
+Show the current page in a status bar, jump to a heading or get the text of one page.
+</Intro>
+
+## Current page and page count
+
+This function returns "Page 3 of 12" for the page with the cursor. It asks the engine, the part of Pages that lays out the document:
+
+```ts
+import type { Editor } from '@tiptap/core'
+
+function pageStatus(editor: Editor) {
+  const { engine } = editor.storage.pagination
+
+  return engine ? `Page ${engine.getActivePageIndex() + 1} of ${engine.getPageCount()}` : ''
+}
+```
+
+Call it in `onChange`, which runs when the text, the pages or the cursor change. `statusElement` is an element of your app:
+
+```ts tab="Vanilla"
+const editor = createPaginationEditor({
+  element,
+  extensions,
+  content,
+  onChange: editor => {
+    statusElement.textContent = pageStatus(editor)
+  },
+})
+```
+
+```tsx tab="React"
+const [status, setStatus] = useState('')
+
+const { editor } = usePaginationEditor({
+  extensions,
+  content,
+  onChange: editor => setStatus(pageStatus(editor)),
+})
+```
+
+In a long document, the count is an estimate at first. To hide it until then, see [Final page count](/docs/pages/guides/long-documents#final-page-count).
+
+## Jump to a page or heading
+
+To scroll to page 3 and put the cursor there, pass its index, counted from 0:
+
+```ts
+editor.storage.pagination.engine?.revealPage(2)
+```
+
+For an outline, collect the headings and jump to the one the user clicks:
+
+```ts
+import type { Editor } from '@tiptap/core'
+import { SECTION_BREAK_NODE_NAME } from '@tiptap-pro/extension-pagination'
+
+function readHeadings(editor: Editor) {
+  const headings: { text: string; position: number }[] = []
+
+  editor.storage.pagination.engine?.getSourceState().doc.descendants((node, position) => {
+    if (node.type.name === 'heading') {
+      headings.push({ text: node.textContent, position })
+    }
+
+    // A section break also holds the headings in its headers and footers
+    return node.type.name !== SECTION_BREAK_NODE_NAME
+  })
+
+  return headings
+}
+
+function goToHeading(editor: Editor, position: number) {
+  const { engine } = editor.storage.pagination
+
+  // The jump does nothing while a header or footer is open
+  engine?.closeFurniture()
+  // The text starts one position after the heading itself
+  engine?.revealSourcePosition(position + 1)
+}
+```
+
+Read the headings again in `onUpdate`, because an edit changes the positions of the text after it.
+
+## Page of a comment
+
+To show the page number next to each comment, pass the position of its text to `pageLabelAt()`. `threads` is what `getThreads({ editor, provider })` from the [Comments extension](/docs/comments/core-concepts/manage-threads) returns:
+
+```ts
+import { pageLabelAt } from '@tiptap-pro/extension-pagination'
+
+const comments = threads.map(thread => ({
+  id: thread.id,
+  // A comment whose text was deleted has no range
+  page: thread.ranges[0] ? pageLabelAt(editor.state.doc, thread.ranges[0].from) : null,
+}))
+```
+
+Run it in `onChange`, because an edit can move a comment to another page.
+
+The positions of comments are positions in the pages, so pass `editor.state.doc` with them. For a position in the document, such as one from `readHeadings()`, pass `engine.getSourceState().doc` instead.
+
+## Text of one page
+
+To get the text of a page with its footnotes, for example for a summary, read it from `editor.state.doc`:
+
+```ts
+import type { Editor } from '@tiptap/core'
+import {
+  isPageNode,
+  PAGE_NOTES_NODE_NAME,
+  SECTION_BREAK_NODE_NAME,
+} from '@tiptap-pro/extension-pagination'
+
+function textOfPage(editor: Editor, pageIndex: number) {
+  const page = editor.state.doc.maybeChild(pageIndex)
+  const blocks: string[] = []
+
+  // Without pages, the first child is a block of text
+  if (!page || !isPageNode(page)) {
+    return ''
+  }
+
+  page.descendants((node, _position, parent) => {
+    if (node.isTextblock) {
+      blocks.push(node.textBetween(0, node.content.size, '', ' '))
+    }
+
+    // The last page also holds a hidden list of all footnotes
+    const isHiddenNotes =
+      node.type.name === 'footnoteCollection' &&
+      node.attrs.placement === 'footnote' &&
+      parent?.type.name !== PAGE_NOTES_NODE_NAME
+
+    // A section break holds the hidden text of its headers and footers
+    return node.type.name !== SECTION_BREAK_NODE_NAME && !isHiddenNotes
+  })
+
+  return blocks.join('\n')
+}
+```
+
+## Section, header and footer in a toolbar
+
+To show where the user is, call this in `onChange` too. It returns a text such as "Section 2, header":
+
+```ts
+import type { Editor } from '@tiptap/core'
+
+function locationStatus(editor: Editor) {
+  const { engine } = editor.storage.pagination
+
+  if (!engine) {
+    return ''
+  }
+
+  const section = `Section ${engine.getActiveSectionIndex() + 1}`
+  // null while the cursor is in the text
+  const open = engine.getFurnitureTarget()
+
+  return open ? `${section}, ${open.zone}` : section
+}
+```
+
+## Block with the cursor
+
+If your block menu returns a page instead of a paragraph, the menu walked up from the cursor past the paragraph to the nodes that render the pages. To find the block, skip the nodes for which `isPageNode(node)` is `true`.
+
+## Fields of a page
+
+For each page, `engine.getPageMap()` returns these fields. Call it again after a change. The list is empty when the editor is [pageless](/docs/pages/layout/page-format#pageless), which means that it shows no pages. Functions that search the list, such as `pageAt()`, are in [Engine and functions](/docs/pages/api-reference/engine-and-functions).
+
+| Field                                  | Type                      | Description                                                                                 |
+| -------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------- |
+| `pageIndex`                            | `number`                  | Place in the document, counted from 0                                                       |
+| `pageNumber`                           | `number`                  | Number of the page, which can start again in a section                                      |
+| `pageLabel`                            | `string`                  | The same number as printed, such as `'iv'`                                                  |
+| `sectionIndex`                         | `number`                  | Section the page begins in, counted from 0                                                  |
+| `sectionIndices`                       | `readonly number[]`       | All sections on the page                                                                    |
+| `ranges`                               | `readonly { from, to }[]` | Parts of the document on the page. The engine counts all footnotes as part of the last page |
+| `from`, `to`                           | `number`                  | First and last position on the page. The text between them can be on another page           |
+| `blockIndices`                         | `readonly number[]`       | Top-level blocks on the page, whole or in part                                              |
+| `startsInsideBlock`, `endsInsideBlock` | `boolean`                 | Whether the page begins or ends in the middle of a block                                    |
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/positions-and-events/reading.md. Change it there: the next sync overwrites edits made here. */}

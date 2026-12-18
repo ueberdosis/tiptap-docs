@@ -1,0 +1,111 @@
+---
+title: Commands on pages
+description: Fix a command of your own that does nothing on pages, changes the wrong place in the text or adds a column on only one page.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Commands on pages | Tiptap Pages Docs
+  description: Fix a command of your own that does nothing on pages, changes the wrong place in the text or adds a column on only one page.
+  category: Pages
+---
+
+<Intro>
+Fix a command of your extension that works in a plain Tiptap editor, but does nothing or the wrong thing on pages. Most commands need no change, because Pages runs them on [the document](/docs/pages/positions-and-events), which has no pages in it.
+</Intro>
+
+## Text in the wrong place
+
+Use the `state` and `tr` that the command receives, not `editor.state`. `editor.state` contains the pages, where the same position points to a different place in the text.
+
+```ts
+addCommands() {
+  return {
+    insertDeadline:
+      () =>
+      ({ state, tr, dispatch }) => {
+        if (dispatch) {
+          tr.insertText(' (due 30 June 2027)', state.selection.to)
+        }
+
+        return true
+      },
+  }
+},
+```
+
+## Menu or highlight from a plugin
+
+When a command reads the state of a plugin, or sends it a position, the command has to run on the pages, because the plugin runs there. Otherwise, the menu opens in the wrong place and does not close again.
+
+Name such a command in `addViewCommands()`. `menuKey` is the `PluginKey` of your plugin, whose state stores the position of the open menu, or `null`:
+
+```ts
+addCommands() {
+  return {
+    toggleClauseMenu:
+      () =>
+      ({ state, tr, dispatch }) => {
+        const isOpen = typeof menuKey.getState(state) === 'number'
+
+        if (dispatch) {
+          tr.setMeta(menuKey, { position: isOpen ? null : state.selection.from })
+        }
+
+        return true
+      },
+  }
+},
+
+addViewCommands() {
+  return ['toggleClauseMenu']
+},
+```
+
+In the plugin, move an open menu to `transaction.selection.from` when `transaction.docChanged` is `true`. Do not close it there, because Pages also sends such a transaction when text moves to another page.
+
+Leave out commands that change the document, because they could change only the part of a node on one page.
+
+## Change the text and open a menu
+
+Write two commands and chain them from your button:
+
+```ts
+editor.chain().focus().insertDeadline().toggleClauseMenu().run()
+```
+
+A single command cannot do both, because when a command changes the document, the plugin does not receive what the command passes to `setMeta()`.
+
+## Column on only one page
+
+In a node with rows and cells, when a component calls a function with `editor.state`, the function reads only the rows on one page. Run it on the whole node instead:
+
+```ts
+editor.commands.onSourceDocument(addShiftColumn)
+```
+
+`addShiftColumn` is your function of the form `(state, dispatch) => boolean`.
+
+If the call is in a library, add a rule for the node before you create the editor. Here, the node is called `shiftPlan`:
+
+```ts
+import { defineNodeLayout } from '@tiptap-pro/extension-pagination'
+
+// All functions of the library that change the number of cells
+const columnFunctions = [addShiftColumn, deleteShiftColumn]
+
+defineNodeLayout('shiftPlan', {
+  // Refuse an edit that leaves rows of different length
+  isWellFormed: plan => plan.children.every(row => row.childCount === plan.child(0).childCount),
+  // Run the function again on the whole node
+  completeEdit: edit => {
+    const columnFunction = columnFunctions.find(command => edit.ranOnThePages(command))
+
+    return columnFunction ? edit.onTheDocument(columnFunction) : null
+  },
+})
+```
+
+When a function is missing from the list and the node is split, the function does nothing, because Pages refuses its edit.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/extension-behavior/custom-nodes/commands-on-pages.md. Change it there: the next sync overwrites edits made here. */}

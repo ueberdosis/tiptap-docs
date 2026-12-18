@@ -1,0 +1,178 @@
+---
+title: Collaboration
+description: Let several people write footnotes and endnotes in one shared document, start it with notes, and know which edits can be lost.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Collaboration | Tiptap Footnotes Docs
+  description: Let several people write footnotes and endnotes in one shared document, start it with notes, and know which edits can be lost.
+  category: Footnotes
+---
+
+<Intro>
+Let several people write text and notes in the same document at the same time. Everyone sees the same references, notes, and numbers.
+</Intro>
+
+## Connect your provider
+
+If you use Pages, connect the provider [as its docs show](/docs/pages/guides/collaboration) and skip this section.
+
+Install the Collaboration extension and the provider, which syncs the document with Tiptap Cloud:
+
+```bash
+npm install @tiptap/extension-collaboration @tiptap-pro/provider @tiptap/y-tiptap yjs
+```
+
+Collaboration needs `@tiptap/y-tiptap` 3.3.1 or newer.
+
+Replace `YOUR_APP_ID` and `YOUR_JWT` with the ID of your Tiptap Cloud app and a [token](/docs/collaboration/getting-started/authenticate) for the user. The `name` sets which document the provider opens:
+
+```ts tab="Vanilla"
+import { Footnotes, mountFootnoteStyles } from '@tiptap-pro/extension-footnotes'
+import { TiptapCollabProvider } from '@tiptap-pro/provider'
+import { Editor } from '@tiptap/core'
+import Collaboration from '@tiptap/extension-collaboration'
+import StarterKit from '@tiptap/starter-kit'
+
+mountFootnoteStyles(document)
+
+const provider = new TiptapCollabProvider({
+  appId: 'YOUR_APP_ID',
+  name: 'bridge-paper',
+  token: 'YOUR_JWT',
+})
+
+const editor = new Editor({
+  element: document.querySelector('#editor'),
+  extensions: [
+    // Collaboration brings its own undo and redo
+    StarterKit.configure({ undoRedo: false }),
+    Footnotes.configure({ defaultPlacement: 'footnote' }),
+    Collaboration.configure({ document: provider.document }),
+  ],
+})
+```
+
+```tsx tab="React"
+'use client'
+
+import { Footnotes, mountFootnoteStyles } from '@tiptap-pro/extension-footnotes'
+import { TiptapCollabProvider } from '@tiptap-pro/provider'
+import Collaboration from '@tiptap/extension-collaboration'
+import { EditorContent, useEditor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import { useEffect, useState } from 'react'
+
+export function SharedPaper() {
+  const [provider, setProvider] = useState<TiptapCollabProvider | null>(null)
+
+  useEffect(() => {
+    mountFootnoteStyles(document)
+
+    const created = new TiptapCollabProvider({
+      appId: 'YOUR_APP_ID',
+      name: 'bridge-paper',
+      token: 'YOUR_JWT',
+    })
+    setProvider(created)
+
+    return () => created.destroy()
+  }, [])
+
+  return provider ? <PaperEditor provider={provider} /> : null
+}
+
+function PaperEditor({ provider }: { provider: TiptapCollabProvider }) {
+  const editor = useEditor(
+    {
+      immediatelyRender: false,
+      extensions: [
+        // Collaboration brings its own undo and redo
+        StarterKit.configure({ undoRedo: false }),
+        Footnotes.configure({ defaultPlacement: 'footnote' }),
+        Collaboration.configure({ document: provider.document }),
+      ],
+    },
+    [provider],
+  )
+
+  return <EditorContent editor={editor} />
+}
+```
+
+Set no `content`, because the provider loads the text and saves each change.
+
+<Callout title="Give all users the same Footnotes setup." type="warning">
+When a browser without the extension opens the document, it deletes all notes for everyone. When a browser with another `titleNode` opens it, it deletes the lists that have a [title](/docs/footnotes/guides/styling#title-above-the-notes), with their notes. Update all users before you add the first note, and protect the notes as shown next.
+</Callout>
+
+### Protect the notes during an update
+
+When a tab stays open during an update, it still runs the old version of your app. To stop it from deleting notes, add `onInvalidContent` to the Collaboration extension. The editor in that tab then becomes read-only, and your function asks the user to reload:
+
+```ts
+Collaboration.configure({
+  document: provider.document,
+  ySyncOptions: {
+    onInvalidContent: () => {
+      document.querySelector('#reload-message')?.removeAttribute('hidden')
+    },
+  },
+})
+```
+
+The message is in your HTML:
+
+```html
+<p id="reload-message" role="alert" hidden>Reload the page to keep editing.</p>
+```
+
+The old version of your app needs this code too. So release this code first, and add Footnotes or change `titleNode` in a later update. The editor option `enableContentCheck` does not prevent the loss.
+
+When you use Pages, pass the same function to `createSourceCollaboration()`, as [Protect open tabs during an update](/docs/pages/guides/collaboration#protect-open-tabs-during-an-update) shows.
+
+## What can get lost
+
+Most edits at the same time are safe, such as when two people add notes or type in the same note. When two edits at the same time make a note disappear, the browsers that had the note open write it back. A read-only editor, or one with [`repair: false`](../api-reference/options.md#options-that-pages-sets), does not. The note is lost only when every browser that had it open closed the document before it synced.
+
+But when one person types into a note while someone else does one of these things at the same moment, or offline, the typed text can disappear, appear twice, or appear in another note:
+
+- turns notes into endnotes or footnotes
+- moves text with a number past another number
+- inserts or removes a [numbering break](/docs/footnotes/notes/chapters), or switches its `restartLists`. A break that always had `restartLists: false` is safe
+
+So let one person make these changes, while nobody else is typing in a note.
+
+When someone clears the text of a note but leaves its number in the text, the old text can reappear, for example after someone was offline. The text always reappears when that browser has `repair: false`.
+
+## Start with notes
+
+To start a shared document from a template with notes, create it on your server before anyone opens it. If each browser adds the template, the text can appear twice.
+
+This function sends [a document as JSON](/docs/footnotes/guides/document#create-a-document-in-code) to the [REST API](/docs/collaboration/documents/rest-api) of Tiptap Cloud, which accepts JSON only on the Team plan. The token needs the `Documents:Api:All` permission. It gives access to all your documents, so use it only on the server:
+
+```ts
+import type { JSONContent } from '@tiptap/core'
+import { putNotesInOrder } from './put-notes-in-order.js'
+
+export async function createPaper(name: string, template: JSONContent, token: string) {
+  const response = await fetch(
+    `https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/${encodeURIComponent(name)}?format=json`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(putNotesInOrder(template)),
+    },
+  )
+
+  // 409: the document exists and keeps its content
+  if (!response.ok && response.status !== 409) {
+    throw new Error(`The paper was not created: ${response.status}`)
+  }
+}
+```
+
+The function `putNotesInOrder()` is on the page [On a server](/docs/footnotes/guides/on-a-server#put-the-notes-in-order). You need it here, because the editor does not put a shared document in order when it opens it.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-footnotes/docs/guides/collaboration.md. Change it there: the next sync overwrites edits made here. */}

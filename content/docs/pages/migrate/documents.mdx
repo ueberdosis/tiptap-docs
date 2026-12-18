@@ -1,0 +1,184 @@
+---
+title: Migrate saved documents
+description: Convert the documents your app saved with Pages v1, with their headers, notes and page size, and check that nothing got lost.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Migrate saved documents | Tiptap Pages Docs
+  description: Convert the documents your app saved with Pages v1, with their headers, notes and page size, and check that nothing got lost.
+  category: Pages
+---
+
+<Intro>
+Convert the documents your app saved with Pages v1 so that Pages can open them. Do this once, in a script on your server, before your users get the new editor.
+</Intro>
+
+If your users edit documents together through Tiptap Collaboration, [migrate shared documents](/docs/pages/migrate/shared-documents) instead.
+
+## Convert a document
+
+Install the migration package and the packages this example uses:
+
+```bash
+npm install @tiptap-pro/extension-pagination @tiptap-pro/extension-pagination-migration @tiptap-pro/extension-footnotes @tiptap/core @tiptap/starter-kit @tiptap/html happy-dom
+```
+
+This function takes the JSON of one document and the data your app saved beside it:
+
+```ts title="migrateDocument.ts"
+import type { JSONContent } from '@tiptap/core'
+import { generateJSON } from '@tiptap/html/server'
+import StarterKit from '@tiptap/starter-kit'
+import { Footnotes } from '@tiptap-pro/extension-footnotes'
+import { createSourceSchema } from '@tiptap-pro/extension-pagination'
+import { migrateFromPages } from '@tiptap-pro/extension-pagination-migration'
+import type { LegacyPagesData } from '@tiptap-pro/extension-pagination-migration'
+
+// The extensions of your new editor
+const extensions = [StarterKit, Footnotes]
+const schema = createSourceSchema(extensions)
+
+export function migrateDocument(document: JSONContent, legacy: LegacyPagesData) {
+  const migrated = migrateFromPages({
+    document,
+    legacy,
+    schema,
+    // Reads headers and footers saved as HTML
+    parseHTML: html => generateJSON(html, extensions),
+    onWarning: warning => console.warn(warning.message),
+  })
+
+  // Throws when your new editor cannot open the result
+  schema.nodeFromJSON(migrated).check()
+
+  return migrated
+}
+```
+
+Leave out `Footnotes` if your documents have no footnotes or endnotes.
+
+## Headers, notes and page size
+
+Pages v1 did not store these in the document, so pass what your app saved beside it as `legacy`. **When you do not pass a header or footer, it is lost. When you do not pass the text of a note, the note becomes empty.**
+
+```ts
+const migrated = migrateDocument(savedDocument, {
+  header: '<p>Lease agreement</p>',
+  footer: '<p>Page {page} of {total}</p>',
+  footnotes: {
+    '1': {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Without heating.' }] }],
+    },
+  },
+  pageFormat: 'Letter',
+})
+```
+
+The keys in `footnotes` are the `noteId` values of the references in the document.
+
+The fields have the names of the Pages v1 options, so pass each option of your old editor under the same name. Pages v1 stored the changes of your users in `editor.storage.pages`:
+
+| Field                                                | Name in the Pages v1 storage                                                      |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `header`, `footer`                                   | `headerJSON`, `footerJSON`                                                        |
+| `headerFirstPage`, `footerFirstPage`                 | `headerFirstPageJSON`, `footerFirstPageJSON`                                      |
+| `headerOdd`, `headerEven`, `footerOdd`, `footerEven` | `headerOddJSON` and so on                                                         |
+| `differentFirstPage`, `differentFirstPageFooter`     | The same names                                                                    |
+| `differentOddEven`, `differentOddEvenFooter`         | The same names                                                                    |
+| `headerTopMargin`, `footerBottomMargin`              | The same names                                                                    |
+| `footnotes`, `endnotes`                              | `footnotesJSON`, `endnotesJSON`. In the options, `initialContent`                 |
+| `pageFormat`                                         | `pageFormat`. When you pass neither this nor `pageLayout`, the conversion uses A4 |
+| `pageLayout`                                         | None. The earlier Word import of Tiptap returned it next to the document          |
+| `placeholders`                                       | None. Pass the option if you renamed `{page}` or `{total}`                        |
+
+Pass the switches such as `differentFirstPage` as your old editor had them, and `false` for each one that is missing or `null` there. Otherwise, the editor can show a header or footer that your users never saw. For headers straight from the earlier Word import, [leave the switches out](/docs/pages/api-reference/migration-package/types#switches).
+
+[Saved data](/docs/pages/api-reference/migration-package/types) explains every field.
+
+## Documents saved as HTML
+
+Do not open HTML from Pages v1 directly, because the editor drops its page breaks and notes. First turn it into JSON with all extensions of your old editor, because `generateJSON()` drops content when its extension is missing. Then convert the JSON:
+
+```ts
+import { generateJSON } from '@tiptap/html/server'
+import StarterKit from '@tiptap/starter-kit'
+import { PageBreak } from '@tiptap-pro/extension-pagebreak'
+import { Pages } from '@tiptap-pro/extension-pages'
+
+import { migrateDocument } from './migrateDocument'
+
+const document = generateJSON(savedHTML, [StarterKit, Pages, PageBreak])
+// Pass the headers and notes here too
+const migrated = migrateDocument(document, { pageFormat: 'A4' })
+```
+
+Keep the packages of Pages v1 installed until this is done, and store the result as JSON.
+
+## Convert your database
+
+Do this before you run the script:
+
+{/* steps */}
+1. **Stop edits in the old editor.** Do not allow them again until your users have the new editor, because the script does not convert later edits, so they are lost.
+2. **Keep the originals.** Add a column for the converted documents, because they do not open in Pages v1.
+3. **List every extension of your old editor and its headers** in `extensions`. When an extension is missing, the conversion can drop a logo in an HTML header or the alignment of a text without an error.
+4. **Select only documents from Pages v1.** When you convert a document that Pages saved, the conversion can give it the wrong paper size and margins.
+
+In this script, `loadDocuments()` and `saveMigrated()` stand for your own database calls. Let `loadDocuments()` return only documents whose new column is empty, so you can run the script again after an error:
+
+```ts title="migrate.mts"
+import { legacyPagesReport } from '@tiptap-pro/extension-pagination-migration'
+
+import { loadDocuments, saveMigrated } from './database'
+import { migrateDocument } from './migrateDocument'
+
+const write = process.argv.includes('--write')
+
+for (const { id, document, legacy } of await loadDocuments()) {
+  try {
+    const migrated = migrateDocument(document, legacy)
+    console.log(id, legacyPagesReport({ document, legacy }))
+
+    if (write) {
+      await saveMigrated(id, migrated)
+    }
+  } catch (error) {
+    console.error(id, 'not migrated:', error)
+  }
+}
+```
+
+Run it without `--write` first, so that it saves nothing. One way to run TypeScript is `tsx`:
+
+```bash
+npx tsx migrate.mts
+```
+
+Look for these signs in the output:
+
+| Output                                                   | What to do                                                                   |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `Unknown node type` or `There is no mark type`           | Add the missing extension to `extensions`                                    |
+| `headers` or `footers` is `0`, but the document had one  | Pass it in `legacy`                                                          |
+| `footnoteReferences` or `endnoteReferences` is above `0` | Check that each `noteId` has its text in `legacy`, even if the numbers match |
+| `unknownPageFormat` is `true`                            | Pass a format Pages v1 knew, or your own format with its size and margins    |
+
+When the output is right, save the converted documents:
+
+```bash
+npx tsx migrate.mts --write
+```
+
+## Check the result
+
+Keep the originals until these steps are done:
+
+1. [Move the editor code](/docs/pages/migrate/editor), and let the new editor load the new column.
+2. Open a few converted documents in it before your users do. Compare their headers, notes, images and page breaks with the originals.
+3. If something is missing, correct `legacy` or `extensions`, empty the new column of the document and run the script again.
+
+What happens to each part of a document is in [What the conversion changes](/docs/pages/api-reference/migration-package/conversion).
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/migrate/documents.md. Change it there: the next sync overwrites edits made here. */}

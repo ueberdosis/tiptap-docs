@@ -1,0 +1,214 @@
+---
+title: Write a note in a dialog
+description: Open your own dialog when the user inserts a footnote, put its text into the note, and handle a canceled dialog.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Write a note in a dialog | Tiptap Footnotes Docs
+  description: Open your own dialog when the user inserts a footnote, put its text into the note, and handle a canceled dialog.
+  category: Footnotes
+---
+
+<Intro>
+Ask for the text of a note in a dialog of your own, before the editor inserts the note into the document.
+</Intro>
+
+<HeaderDemo viewer view="preview" isPro frameworks="React" path="/Extensions/FootnotesNoteDialog" caption={<>In this demo, type <code>[^]</code> or click Footnote, write a note and save it. Then try the same and cancel.</>} />
+
+## Open the dialog
+
+Set `onInsertNote`. The editor then calls it instead of inserting an empty note, when the user presses a [key for notes](/docs/footnotes/keyboard-shortcuts) or types `[^]` or `[^^]`.
+
+This example uses the `<dialog>` element of the browser. In Vanilla JavaScript, your HTML needs a `<div id="editor"></div>` and a `<button id="add-footnote">Footnote</button>`. In React, render the `BridgeEditor` component:
+
+```ts tab="Vanilla"
+import { Editor } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { Footnotes, mountFootnoteStyles } from '@tiptap-pro/extension-footnotes'
+import type { NoteInsertRequest } from '@tiptap-pro/extension-footnotes'
+
+mountFootnoteStyles(document)
+
+function openNoteDialog(request: NoteInsertRequest) {
+  const dialog = document.createElement('dialog')
+
+  dialog.innerHTML = `
+    <form method="dialog">
+      <label>Text of the ${request.placement} <input required /></label>
+      <button>Save</button>
+      <button type="button">Cancel</button>
+    </form>
+  `
+
+  dialog.addEventListener('submit', event => {
+    const text = dialog.querySelector('input')?.value ?? ''
+
+    // Keep the dialog open if the note could not go in, so the text is not lost
+    if (!request.insert({ type: 'text', text })) {
+      event.preventDefault()
+    }
+  })
+
+  dialog.querySelector('[type="button"]')?.addEventListener('click', () => dialog.close())
+
+  // Also runs for Escape. After a saved note, cancel() does nothing
+  dialog.addEventListener('close', () => {
+    request.cancel()
+    dialog.remove()
+  })
+
+  document.body.append(dialog)
+  dialog.showModal()
+}
+
+const editor = new Editor({
+  element: document.querySelector('#editor'),
+  extensions: [
+    StarterKit,
+    Footnotes.configure({
+      defaultPlacement: 'footnote',
+      typedNotes: true,
+      onInsertNote: openNoteDialog,
+    }),
+  ],
+  content: '<p>The bridge opened in 1893.</p>',
+})
+
+document.querySelector('#add-footnote')?.addEventListener('click', () => {
+  if (!editor.can().insertFootnote()) {
+    return
+  }
+
+  openNoteDialog({
+    placement: 'footnote',
+    insert: content => editor.chain().focus().insertFootnote({ content }).run(),
+    cancel: () => editor.chain().focus().run(),
+  })
+})
+```
+
+```tsx tab="React"
+'use client'
+
+import { EditorContent, useEditor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import { Footnotes, mountFootnoteStyles } from '@tiptap-pro/extension-footnotes'
+import type { NoteInsertRequest } from '@tiptap-pro/extension-footnotes'
+import { useEffect, useRef, useState } from 'react'
+
+// Next.js also runs this file on the server, which has no document
+if (typeof document !== 'undefined') {
+  mountFootnoteStyles(document)
+}
+
+interface NoteDialogProps {
+  request: NoteInsertRequest
+  onClose: () => void
+}
+
+function NoteDialog({ request, onClose }: NoteDialogProps) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [text, setText] = useState('')
+
+  useEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+
+  return (
+    <dialog
+      ref={dialog}
+      // Also runs for Escape. After a saved note, cancel() does nothing
+      onClose={() => {
+        request.cancel()
+        onClose()
+      }}
+    >
+      <form
+        method="dialog"
+        onSubmit={event => {
+          // Keep the dialog open if the note could not go in, so the text is not lost
+          if (!request.insert({ type: 'text', text })) {
+            event.preventDefault()
+          }
+        }}
+      >
+        <label>
+          Text of the {request.placement}{' '}
+          <input required value={text} onChange={event => setText(event.target.value)} />
+        </label>
+        <button>Save</button>
+        <button type="button" onClick={() => dialog.current?.close()}>
+          Cancel
+        </button>
+      </form>
+    </dialog>
+  )
+}
+
+export function BridgeEditor() {
+  const [request, setRequest] = useState<NoteInsertRequest | null>(null)
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit,
+      Footnotes.configure({
+        defaultPlacement: 'footnote',
+        typedNotes: true,
+        onInsertNote: setRequest,
+      }),
+    ],
+    content: '<p>The bridge opened in 1893.</p>',
+    immediatelyRender: false,
+  })
+
+  const addFootnote = () => {
+    if (!editor?.can().insertFootnote()) {
+      return
+    }
+
+    setRequest({
+      placement: 'footnote',
+      insert: content => editor.chain().focus().insertFootnote({ content }).run(),
+      cancel: () => editor.chain().focus().run(),
+    })
+  }
+
+  return (
+    <>
+      <button type="button" onClick={addFootnote}>
+        Footnote
+      </button>
+      <EditorContent editor={editor} />
+      {request && <NoteDialog request={request} onClose={() => setRequest(null)} />}
+    </>
+  )
+}
+```
+
+When the user clicks Save, the editor inserts the note with its text and puts the cursor behind its number. `insertFootnote()` does not call `onInsertNote`, so the button opens the dialog itself.
+
+## Save or cancel
+
+To answer the request, call one of these:
+
+- **`insert(content)`** inserts the note at the cursor and returns whether the editor inserted it. After that, another call does nothing, so a double click on Save cannot insert two notes.
+- **`cancel()`** inserts nothing and puts a typed `[^]` back into the text. Call it whenever the dialog closes without a note. Otherwise the editor drops the typed characters.
+
+Pass what the user typed as a text node, as the example does. The editor parses a plain string as HTML, so it can drop a `<` and the text after it.
+
+Keep the dialog modal, as `showModal()` does. Otherwise the user can move the cursor while the dialog is open, and the editor inserts the note at the new place.
+
+## Let users format the text
+
+To allow bold text or links, put a second Tiptap editor without `Footnotes` into the dialog. Then save its content instead of the text node:
+
+```ts
+request.insert(noteEditor.getJSON())
+```
+
+## Notes without the dialog
+
+When the user types `^[text]`, the code already contains the text of the note, so the editor inserts the note without the dialog. To turn this code off, set `typedNotes: { inline: false }`.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-footnotes/docs/guides/note-dialog.md. Change it there: the next sync overwrites edits made here. */}

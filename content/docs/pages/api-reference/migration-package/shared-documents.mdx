@@ -1,0 +1,107 @@
+---
+title: Shared documents
+description: Look up the options and results of the functions that migrate shared Pages v1 documents, and where Pages v1 kept headers, notes and page size.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Shared documents | Tiptap Pages Docs
+  description: Look up the options and results of the functions that migrate shared Pages v1 documents, and where Pages v1 kept headers, notes and page size.
+  category: Pages
+---
+
+<Intro>
+Both functions on this page convert a shared document, which your users edit together through Tiptap Collaboration. `migratePagesSharedDocument()` is for a script, and `hocuspocusPagesMigration()` for your own Hocuspocus server. For the steps of a whole migration with a backup, follow [Migrate shared documents](/docs/pages/migrate/shared-documents).
+</Intro>
+
+Import both from `@tiptap-pro/extension-pagination-migration/collaboration`, which needs the packages `yjs` and `@tiptap/y-tiptap`.
+
+<Callout title="Run one migration of a document at a time, on a server and while no editor has it open." type="warning">
+Each run writes the whole document. If two run at the same moment, the document contains its headers, notes and some paragraphs twice.
+</Callout>
+
+## Migrate one document
+
+Load the stored state into a `Y.Doc`, the shared document of Yjs, and pass it to the function. This example reads and writes files:
+
+```ts
+import { readFile, writeFile } from 'node:fs/promises'
+
+import StarterKit from '@tiptap/starter-kit'
+import { Footnotes } from '@tiptap-pro/extension-footnotes'
+import { createSourceSchema } from '@tiptap-pro/extension-pagination'
+import { migratePagesSharedDocument } from '@tiptap-pro/extension-pagination-migration/collaboration'
+import * as Y from 'yjs'
+
+const document = new Y.Doc()
+Y.applyUpdate(document, new Uint8Array(await readFile('lease.yjs')))
+
+const result = migratePagesSharedDocument({
+  document,
+  // The extensions of your new editor
+  schema: createSourceSchema([StarterKit, Footnotes]),
+  legacy: { footer: 'Page {page} of {total}' },
+})
+
+if (result === 'migrated') {
+  await writeFile('lease-migrated.yjs', Y.encodeStateAsUpdate(document))
+}
+```
+
+The function changes `document` and returns one of these values, with the type `PagesSharedDocumentMigration`:
+
+| Result              | Meaning                                                                                                               |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `'migrated'`        | The function converted the document, so store it                                                                      |
+| `'alreadyMigrated'` | An earlier run converted the document, so the function changed nothing                                                |
+| `'notLegacy'`       | The document contains nothing from Pages v1, so the function changed nothing and did not use the values from `legacy` |
+
+If the result does not fit your `schema`, the function throws an error and writes nothing. Check that `createSourceSchema()` gets all extensions of your editor.
+
+## Migrate on a Hocuspocus server
+
+Add the function to the `extensions` of your server, next to your database extension:
+
+```ts
+hocuspocusPagesMigration({
+  schema: createSourceSchema([StarterKit, Footnotes]),
+  legacy: { footer: 'Page {page} of {total}' },
+})
+```
+
+The extension converts each document the first time a client opens it, and Hocuspocus 4 stores the result like an edit. If the extension cannot convert a document, Hocuspocus does not open it, and the stored document stays as it was.
+
+The guide shows the [complete server](/docs/pages/migrate/shared-documents#on-a-hocuspocus-server), and says when to use a script instead.
+
+## Options
+
+`hocuspocusPagesMigration()` takes the same options without `document`:
+
+| Option      | Type                                  | Default     | Description                                                                                                                                                            |
+| ----------- | ------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `document`  | `Y.Doc`                               | Required    | The shared document with its stored state                                                                                                                              |
+| `schema`    | `Schema`                              | Required    | The schema of your new editor, from `createSourceSchema()`. List every extension, because the function can drop the formatting of a missing one                        |
+| `field`     | `string`                              | `'default'` | The `field` you had set in the Collaboration extension                                                                                                                 |
+| `legacy`    | `LegacyPagesData`                     | None        | [Saved data](/docs/pages/api-reference/migration-package/types) that is not in the shared document, such as a header from your code. When the shared document has its own value, the function uses that value |
+| `parseHTML` | `(html: string) => JSONContent`       | None        | Reads headers and footers in `legacy` that are HTML, see [Functions](/docs/pages/api-reference/migration-package/functions)                                                                                   |
+| `onWarning` | `(warning: MigrationWarning) => void` | None        | Called for each part that the function could not convert as saved, see [Functions](/docs/pages/api-reference/migration-package/functions)                                                                     |
+
+The types of the options are `MigratePagesSharedDocumentOptions` and `HocuspocusPagesMigrationOptions`. The extension for Hocuspocus has the type `HocuspocusPagesMigration`.
+
+## Where Pages v1 kept each part
+
+To see whether a header or a note is in the shared document, look for these names in it. The first `default` in each name is the `field`:
+
+| Part                            | Name                                                    |
+| ------------------------------- | ------------------------------------------------------- |
+| Text                            | `default`                                               |
+| Header, footer                  | `default_default_header`, `default_default_footer`      |
+| Header and footer of page 1     | `default_first_header`, `default_first_footer`          |
+| Header and footer of odd pages  | `default_odd_header`, `default_odd_footer`              |
+| Header and footer of even pages | `default_even_header`, `default_even_footer`            |
+| Footnotes, endnotes             | `default_default_footnotes`, `default_default_endnotes` |
+| Page size, margins and switches | `__tiptapcollab__pages_config`                          |
+
+When a part has no entry there, the function takes it from `legacy`. If `legacy` does not contain it either, the converted document does not contain it. After the migration, the whole document is in `default`. The function leaves the other entries in place, but Pages no longer reads them, and `__tiptapcollab__pages_migration` records that the document is converted.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination-migration/docs/shared-documents.md. Change it there: the next sync overwrites edits made here. */}

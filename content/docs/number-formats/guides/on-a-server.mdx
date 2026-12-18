@@ -1,0 +1,123 @@
+---
+title: Number formats on a server
+description: Write the numbers of a stored document on a server, with its own formats, language and list numbers, and store a format without an editor.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Number formats on a server | Tiptap Number Formats Docs
+  description: Write the numbers of a stored document on a server, with its own formats, language and list numbers, and store a format without an editor.
+  category: Number formats
+---
+
+<Intro>
+Write numbers in Node.js as the editor shows them, for example in an email or a text export. You need the stored JSON of the document, but no browser and no editor.
+</Intro>
+
+## Share the formats
+
+Put your extensions and the [formats you define in code](/docs/number-formats/formats/define) into one file that the browser and the server import:
+
+```ts title="extensions.ts"
+import {
+  defineNumberFormat,
+  LIST_LEVELS,
+  ListNumbering,
+  NumberFormats,
+} from '@tiptap-pro/extension-number-formats'
+import StarterKit from '@tiptap/starter-kit'
+
+// § 1, § 2, § 3
+defineNumberFormat('clause', {
+  system: 'numeric',
+  symbols: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+  prefix: '§ ',
+})
+
+export const defaultLevels = LIST_LEVELS.decimal
+export const extensions = [StarterKit, NumberFormats, ListNumbering.configure({ defaultLevels })]
+```
+
+If the server does not define a format, `formatNumber()` writes 1, 2, 3 without an error, and list numbers show a placeholder such as `{1}`.
+
+## Write a number
+
+Load the JSON, then pass the formats and the language stored in the document to `formatNumber()`:
+
+```ts title="numbers.ts"
+import { formatNumber, numberFormatContextOf } from '@tiptap-pro/extension-number-formats'
+import { getSchema } from '@tiptap/core'
+import type { JSONContent } from '@tiptap/core'
+import { extensions } from './extensions.js'
+
+export const schema = getSchema(extensions)
+
+export function clauseLabel(stored: JSONContent, clause: number): string {
+  const doc = schema.nodeFromJSON(stored)
+
+  return formatNumber(clause, 'clause', numberFormatContextOf(doc))
+}
+```
+
+For clause 4, `clauseLabel()` returns "§ 4". With Pages, create the schema as [Pages on a server](/docs/pages/guides/on-a-server) shows.
+
+## Write list numbers
+
+A document does not store the numbers of its lists. To get them, for example for a text export, call `listMarkersOf()` with the same options as `ListNumbering`:
+
+```ts
+import { listMarkersOf } from '@tiptap-pro/extension-number-formats'
+import type { JSONContent } from '@tiptap/core'
+import { defaultLevels } from './extensions.js'
+import { schema } from './numbers.js'
+
+export function numberedClauses(stored: JSONContent): string[] {
+  const doc = schema.nodeFromJSON(stored)
+
+  return listMarkersOf(doc, { defaultLevels }).map(({ pos, marker }) => {
+    const clause = doc.nodeAt(pos)?.firstChild?.textContent ?? ''
+
+    return `${marker} ${clause}`
+  })
+}
+```
+
+For a lease, this returns lines such as "1. Rent" and "1.1. The rent is due on the first day of each month".
+
+## Store a format
+
+To add a format to a [stored document](/docs/number-formats/formats/store), use the transaction function instead of the command. This example adds 001, 002, 003:
+
+```ts
+import {
+  isNumberFormat,
+  numberFormatContextOf,
+  setNumberFormatTransaction,
+} from '@tiptap-pro/extension-number-formats'
+import type { JSONContent } from '@tiptap/core'
+import { EditorState } from '@tiptap/pm/state'
+import { schema } from './numbers.js'
+
+export function withInvoiceFormat(stored: JSONContent): JSONContent {
+  const doc = schema.nodeFromJSON(stored)
+
+  // Storing a name again would replace its format
+  if (isNumberFormat('invoice', numberFormatContextOf(doc))) {
+    return stored
+  }
+
+  const { tr } = EditorState.create({ doc })
+
+  return setNumberFormatTransaction(tr, 'invoice', {
+    system: 'numeric',
+    symbols: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+    pad: { length: 3, symbol: '0' },
+  }).doc.toJSON()
+}
+```
+
+To set the language, use `setNumberLanguageTransaction(tr, 'de')`.
+
+If several people edit the document with Collaboration, [change the shared document](/docs/pages/guides/on-a-server#change-a-shared-document) instead of the stored JSON. In the function there, replace `withPetClause(doc)` with `setNumberFormatTransaction(EditorState.create({ doc }).tr, name, definition).doc`.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-number-formats/docs/guides/on-a-server.md. Change it there: the next sync overwrites edits made here. */}
