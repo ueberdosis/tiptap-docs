@@ -20,14 +20,15 @@ const childrenOnly = new Set(['CardFilter', 'CardFilter.Item', 'CardFilter.Group
 
 /**
  * `filterElement` for `includeProcessedMarkdown`. Keeps only the children of `CardFilter` and its
- * parts. Throws for any other component with a dotted name, which the Markdown output can not
- * convert.
+ * parts. Drops `CardFilter.Unfiltered`, which only repeats cards of the list. Throws for any other
+ * component with a dotted name, which the Markdown output can not convert.
  */
 export function filterMarkdownElement(node: {
   type: string;
   name?: string | null;
 }): boolean | 'children-only' {
   if (node.type !== 'mdxJsxFlowElement' && node.type !== 'mdxJsxTextElement') return true;
+  if (node.name === 'CardFilter.Unfiltered') return false;
   if (node.name && childrenOnly.has(node.name)) return 'children-only';
   if (node.name?.includes('.')) throw new Error(`<${node.name}> has no Markdown form`);
   return true;

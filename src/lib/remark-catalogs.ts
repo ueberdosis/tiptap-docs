@@ -361,28 +361,123 @@ const incidents = pathCatalog('Incidents', (pages, fail) => {
 });
 
 type FeatureEntry = (typeof featureCatalog.entries)[number];
+/** What a card shows. Highlight cards that are no entry have no group. */
+type FeatureCardData = Omit<FeatureEntry, 'group'>;
 
-/** Checks that the catalog is used in the latest docs and every entry has a known icon. */
+/**
+ * Checks that the catalog is used in the latest docs, every entry has a known icon, every node
+ * kit and highlight is a known card.
+ */
 const checkFeatureCatalog = ({ options, fail }: BuildContext) => {
   if (options.baseUrl !== docsRoute) fail(`is only for the docs at ${docsRoute}`);
   for (const { name, icon } of featureCatalog.entries) {
     if (!isIcon(icon))
       fail(`entry "${name}" has an icon that is not a brand or lucide-react icon: "${icon}"`);
   }
+  const names = new Set(featureCatalog.entries.map(({ name }) => name));
+  for (const name of nodeKits) {
+    if (!names.has(name)) fail(`node kit "${name}" is not a catalog entry`);
+  }
+  for (const highlight of featureCatalog.highlights) {
+    if (typeof highlight === 'string' && !names.has(highlight)) {
+      fail(`highlight "${highlight}" is not a catalog entry`);
+    }
+    if (typeof highlight !== 'string' && !isIcon(highlight.icon)) {
+      fail(`highlight "${highlight.name}" has an icon that is not a brand or lucide-react icon`);
+    }
+  }
 };
 
-const featureCard = (entry: FeatureEntry) =>
+/**
+ * A highlight is an entry by name, or its own card for a product the catalog lists in parts, such
+ * as Conversion with one entry per format.
+ */
+const highlightCard = (highlight: (typeof featureCatalog.highlights)[number]): FeatureCardData =>
+  typeof highlight === 'string'
+    ? (featureCatalog.entries.find((entry) => entry.name === highlight) as FeatureEntry)
+    : highlight;
+
+/** An entry without a status label is stable. */
+const stable = { value: 'stable', label: 'Stable' };
+
+/** The status of an entry: its label after the plan label. */
+const featureStatus = (entry: FeatureEntry) => {
+  const label = entry.tags[1];
+  return label ? { value: label.toLowerCase(), label } : stable;
+};
+
+/** Schema types developers filter by. Other entries have no type. */
+const featureTypes = [
+  { value: 'node', label: 'Node' },
+  { value: 'mark', label: 'Mark' },
+];
+
+/** Kits that only bring nodes, so they count as nodes although their page is under `functionality`. */
+const nodeKits = new Set(['List kit', 'Table kit']);
+
+/**
+ * The types of an entry: `node` or `mark` for an extension page under `nodes` or `marks`, `node`
+ * for a kit of nodes, none for everything else.
+ */
+const featureType = (entry: FeatureEntry) => {
+  if (nodeKits.has(entry.name)) return ['node'];
+  const type = entry.url.match(/\/editor\/extensions\/(node|mark)s\//)?.[1];
+  return type ? [type] : [];
+};
+
+/** The dropdown filters of the catalog: plan, status and type. */
+const featureFacets = () => {
+  const statuses = new Map(
+    [stable, ...featureCatalog.entries.map(featureStatus)].map((status) => [status.value, status]),
+  );
+  return [
+    { param: 'plan', label: 'Plan', options: featureCatalog.plans },
+    { param: 'status', label: 'Status', options: [...statuses.values()] },
+    { param: 'type', label: 'Type', options: featureTypes },
+  ];
+};
+
+/** The facet values of one entry, for `CardFilter.Item`. */
+const entryFacets = (entry: FeatureEntry) => ({
+  plan: [entry.plan],
+  status: [featureStatus(entry).value],
+  type: featureType(entry),
+});
+
+const featureCard = (entry: FeatureCardData) =>
   cardMdx(
     { href: entry.url, icon: entry.icon, title: entry.name, tags: entry.tags },
     entry.description,
   );
 
-const featureIcons = (entries: FeatureEntry[]) =>
+const featureIcons = (entries: FeatureCardData[]) =>
   [...new Set(entries.map(({ icon }) => icon))].sort();
 
 /**
- * Every entry of `feature-catalog.json`: a `CardFilter` with search and one button per plan, and
- * one group per catalog group with an `h2`.
+ * Grid of the full catalog: 1 column on phones, 2 on tablets, 3 on desktops. Sizes are read from
+ * the page panel (`#nd-page-panel` is a container). Cards drop their own full-width rule, which
+ * reads the narrower `Cards` container and would keep tablets at 1 column.
+ */
+const featureCatalogGrid = 'grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-3 [&_[data-card]]:col-auto';
+
+/**
+ * The highlights: an `h2` and the cards Tiptap shows first. They repeat cards of the full list, so
+ * they hide while the reader filters or searches.
+ */
+const featureHighlights = () => [
+  '<CardFilter.Unfiltered>',
+  '',
+  '## Highlights [#highlights]',
+  '',
+  `<Cards className="${featureCatalogGrid}">`,
+  ...featureCatalog.highlights.map(highlightCard).flatMap(featureCard),
+  '</Cards>',
+  '</CardFilter.Unfiltered>',
+];
+
+/**
+ * Every entry of `feature-catalog.json`: a `CardFilter` with search and dropdowns for plan, status
+ * and type. First the highlights, then one group per catalog group with an `h2`.
  */
 const featureCatalogAll: Catalog = {
   tag: 'FeatureCatalog',
@@ -390,7 +485,8 @@ const featureCatalogAll: Catalog = {
   build: (_props, context) => {
     checkFeatureCatalog(context);
     const lines = [
-      `<CardFilter filters={${JSON.stringify(featureCatalog.plans)}} search empty="No features match your filters.">`,
+      `<CardFilter facets={${JSON.stringify(featureFacets())}} search empty="No features match your filters.">`,
+      ...featureHighlights(),
     ];
     for (const group of featureCatalog.groups) {
       lines.push(
@@ -398,11 +494,11 @@ const featureCatalogAll: Catalog = {
         '',
         `## ${escapeText(group.title)} [#${group.id}]`,
         '',
-        '<Cards>',
+        `<Cards className="${featureCatalogGrid}">`,
       );
       for (const entry of featureCatalog.entries.filter((item) => item.group === group.id)) {
         lines.push(
-          `<CardFilter.Item filter={${JSON.stringify([entry.plan])}}>`,
+          `<CardFilter.Item facets={${JSON.stringify(entryFacets(entry))}}>`,
           ...featureCard(entry),
           '</CardFilter.Item>',
         );
@@ -410,7 +506,8 @@ const featureCatalogAll: Catalog = {
       lines.push('</Cards>', '</CardFilter.Group>');
     }
     lines.push('</CardFilter>');
-    return { mdx: lines.join('\n'), icons: featureIcons(featureCatalog.entries) };
+    const cards = [...featureCatalog.entries, ...featureCatalog.highlights.map(highlightCard)];
+    return { mdx: lines.join('\n'), icons: featureIcons(cards) };
   },
 };
 

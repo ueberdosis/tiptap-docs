@@ -2,6 +2,11 @@
 export type FeatureCatalogData = {
   /** Plan filters in source order: `value` for the URL and the cards, `label` for the button. */
   plans: { value: string; label: string }[];
+  /**
+   * Cards shown first, in this order, while no filter or search is active: an entry by `name`, or
+   * a card of its own for a product the catalog lists in parts.
+   */
+  highlights: (string | Omit<FeatureCatalogData['entries'][number], 'group'>)[];
   /** Groups in page order. */
   groups: { id: string; title: string }[];
   /** Entries in page order, grouped by `group`. */
