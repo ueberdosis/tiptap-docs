@@ -11,11 +11,13 @@ import {
 import { createRelativeLink } from 'fumadocs-ui/mdx';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import type { ReactNode } from 'react';
 import { DocsFooter } from '@/components/docs-footer';
 import { EnterpriseCardBox, type EnterpriseVariant } from '@/components/enterprise-card';
 import { JsonLd } from '@/components/json-ld';
 import { getMDXComponents } from '@/components/mdx';
 import { PageTags } from '@/components/page-tags';
+import { cn } from '@/lib/cn';
 import { pageHeaderTags } from '@/lib/page-header-tags';
 import { pageMetaDescription, pageMetaTitle } from '@/lib/page-meta';
 import type { EnterpriseCardData } from '@/lib/remark-enterprise-cards';
@@ -36,8 +38,8 @@ import { versionTitle } from '@/lib/versions';
 const { MarkdownServer } = createMarkdownRenderer({ remarkPlugins: [remarkGfm] });
 
 // Fumadocs' page action buttons at the labels' height, so labels and actions read as one row.
-// 14px text: button labels below 14px are hard to read.
-const pageAction = 'h-5.5 py-0 px-2 text-sm';
+// Same text size as the labels.
+const pageAction = 'h-5.5 py-0 px-2 text-xs';
 
 type DocsPageProps = {
   source: DocsSource;
@@ -56,6 +58,8 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
     (page.data._exports.enterpriseCards as EnterpriseCardData[] | undefined) ?? [];
   // Markdown of the page's `<Intro>` block, exported by `remarkIntro`. The body renders nothing for it.
   const intro = page.data._exports.intro as string | undefined;
+  // The page's `<HeaderDemo>` as an element, exported by `remarkIntro`. The body renders nothing for it.
+  const headerDemo = page.data._exports.headerDemo as ReactNode | undefined;
   const markdownUrl = getPageMarkdownUrl(page).url;
   const version = source === latestSource ? 'latest' : 'v2';
   const structuredPage = { ...page.data, url: page.url };
@@ -107,8 +111,14 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
       ) : (
         <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
       )}
-      {/* Labels and page actions in one row, so the page starts sooner */}
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b pb-6">
+      {/* Labels and page actions in one row, so the page starts sooner. With a header demo, the demo
+          draws the line under the header. */}
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-x-1 gap-y-2',
+          headerDemo ? 'mb-6' : 'mb-10 border-b pb-8',
+        )}
+      >
         <PageTags
           tags={pageHeaderTags(page.data.tags, page.slugs, version)}
           severity={page.data.incident?.severity}
@@ -126,6 +136,7 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
           />
         </div>
       </div>
+      {headerDemo}
       {/* List items 0.25em apart instead of 0.5em, so a list reads as one block */}
       <DocsBody className="prose-li:my-[0.25em]">
         <MDX

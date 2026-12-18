@@ -13,6 +13,9 @@ import { IncidentCard } from '@/components/incident-card';
 /** The page header shows the intro under the title (`remarkIntro`), so the body skips it. */
 const Intro = () => null;
 
+/** The page header shows a `HeaderDemo` right after the intro (`remarkIntro`), so the body skips it. */
+const HeaderDemoInHeader = () => null;
+
 export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
@@ -25,6 +28,7 @@ export function getMDXComponents(components?: MDXComponents) {
     EnterpriseCard,
     FeatureCard,
     HeaderDemo,
+    HeaderDemoInHeader,
     IncidentCard,
     Intro,
     ...components,
