@@ -1,12 +1,24 @@
 'use client';
 
 import { Tabs as FumadocsTabs, Tab } from 'fumadocs-ui/components/tabs';
-import type { ComponentProps, MouseEvent } from 'react';
+import type { ComponentProps, KeyboardEvent, SyntheticEvent } from 'react';
 
 export { Tab };
 
 /** Old and new panels swap over a few frames. After this time, the page has its final height. */
 const SETTLE_MS = 300;
+
+/** Keys that switch the tab from the keyboard. */
+const TAB_KEYS = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'Enter',
+  ' ',
+]);
 
 /** The element that scrolls `element`. The docs page scrolls in a container, not in the window. */
 function getScroller(element: Element) {
@@ -19,8 +31,8 @@ function getScroller(element: Element) {
   return document.documentElement;
 }
 
-/** Keeps the clicked tab where it is while the tabs above it change their height. */
-function keepPosition(event: MouseEvent) {
+/** Keeps the tab the reader used where it is while the tabs above it change their height. */
+function keepPosition(event: SyntheticEvent) {
   const tab = (event.target as Element).closest('[role="tab"]');
   if (!tab) return;
   const scroller = getScroller(tab);
@@ -42,10 +54,16 @@ function keepPosition(event: MouseEvent) {
   }, SETTLE_MS);
 }
 
+function keepPositionOnKey(event: KeyboardEvent) {
+  if (TAB_KEYS.has(event.key)) keepPosition(event);
+}
+
 /**
- * Fumadocs' `Tabs` for a page with several tab groups that share a `groupId`. One click switches
- * all of them, and the page stays where the reader clicked.
+ * Fumadocs' `Tabs` for a page with several tab groups that share a `groupId`. One click or key press
+ * switches all of them, and the page stays where the reader was.
  */
 export function Tabs(props: ComponentProps<typeof FumadocsTabs>) {
-  return <FumadocsTabs {...props} onClickCapture={keepPosition} />;
+  return (
+    <FumadocsTabs {...props} onClickCapture={keepPosition} onKeyDownCapture={keepPositionOnKey} />
+  );
 }

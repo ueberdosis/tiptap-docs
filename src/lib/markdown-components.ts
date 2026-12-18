@@ -129,7 +129,7 @@ export function getMarkdownComponents(version: VersionName): MDXComponents {
     Steps: ChildrenOnly,
     Tab,
     Tabs: ChildrenOnly,
-    // A live demo. The caption below it links to the demo
+    // A layout wrapper around the header demo, which Markdown leaves out
     TocSpan: Nothing,
   };
   return new Proxy(components, {
