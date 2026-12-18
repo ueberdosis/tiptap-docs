@@ -36,8 +36,8 @@ import { versionTitle } from '@/lib/versions';
 const { MarkdownServer } = createMarkdownRenderer({ remarkPlugins: [remarkGfm] });
 
 // Fumadocs' page action buttons at the labels' height, so labels and actions read as one row.
-// 14px text: button labels below 14px are hard to read.
-const pageAction = 'h-5.5 py-0 px-2 text-sm';
+// Same text size as the labels.
+const pageAction = 'h-5.5 py-0 px-2 text-xs';
 
 type DocsPageProps = {
   source: DocsSource;
@@ -108,7 +108,7 @@ export function DocsPageContent({ source, contentDir, slug }: DocsPageProps) {
         <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
       )}
       {/* Labels and page actions in one row, so the page starts sooner */}
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b pb-6">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 mb-10 border-b pb-8">
         <PageTags
           tags={pageHeaderTags(page.data.tags, page.slugs, version)}
           severity={page.data.incident?.severity}
