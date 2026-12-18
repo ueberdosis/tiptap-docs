@@ -88,3 +88,17 @@ describe('keywords', () => {
 test('an empty query matches nothing exactly', () => {
   assert.equal(rank(' ', 'page', '—').level, 0);
 });
+
+describe('previous versions', () => {
+  test('an exact title of a previous version goes after every other record', () => {
+    assert.deepEqual(rank('zoom', 'page', 'Zoom', '/docs/pages/previous/core-concepts/zoom'), {
+      level: -1,
+      weight: rankingWeights.title * rankingWeights.exactTitle,
+    });
+    assert.equal(rank('zoom', 'text', 'something else').level, 0);
+  });
+
+  test('a page whose path only contains the word is not demoted', () => {
+    assert.equal(rank('previous', 'page', 'Previous', '/docs/previous-work/overview').level, 2);
+  });
+});
