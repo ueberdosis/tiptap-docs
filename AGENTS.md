@@ -61,7 +61,6 @@ The site stays on native Fumadocs. Use its components and layouts directly. Chan
 
 - CSS that targets Fumadocs class names or DOM structure
 - Wrappers that only pass props through, and compatibility layers
-- New code built on the AI chat starter files: `src/components/ai/`, `src/components/tabs/ui.tsx`, `src/components/ui/button.tsx`
 - Hex colors or Tailwind palette colors
 
 ### How to ask

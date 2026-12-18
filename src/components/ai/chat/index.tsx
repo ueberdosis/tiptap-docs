@@ -46,6 +46,7 @@ export interface AIChatClientData {
 
 export interface AIChatOptions<Message extends UIMessage = UIMessage> {
   chat: UseChatHelpers<Message>;
+  onNewChat: () => void;
   /** the message to send for a question, defaults to its text with `AIChatClientData` */
   toMessage?: (text: string) => Parameters<UseChatHelpers<Message>['sendMessage']>[0];
   /** renders a part other than text, such as a tool call, keep it stable so settled messages skip re-rendering */
@@ -147,7 +148,7 @@ export function AIChatPanel() {
 
 export function AIChatHeader() {
   const { setOpen } = useAIChat();
-  const { chat, inputRef } = useChatState();
+  const { chat, inputRef, onNewChat } = useChatState();
   const t = useTranslations({ note: 'AI chat' });
   const first = chat.messages.find((message) => message.role === 'user');
   const title = first ? textOf(first) : t('Ask AI');
@@ -166,8 +167,7 @@ export function AIChatHeader() {
           className="motion-safe:animate-fd-popover-in"
           onClick={() => {
             void chat.stop();
-            chat.setMessages([]);
-            chat.clearError();
+            onNewChat();
             inputRef.current?.focus();
           }}
         >

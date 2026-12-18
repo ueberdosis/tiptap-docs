@@ -11,11 +11,13 @@ import {
   toUIMessageStream,
 } from 'ai';
 import { Document, type DocumentData } from 'flexsearch';
+import { after } from 'next/server';
 import { z } from 'zod';
 import type { ChatUIMessage, SearchTool } from '@/components/ai/search';
 import { aiChatSafetySecret } from '@/lib/ai-chat';
 import { chatBlocked, chatFlagged } from '@/lib/ai-chat-errors';
 import { aiChatLimits, takeQuestion } from '@/lib/ai-chat-limits';
+import { chatMetrics } from '@/lib/ai-chat-metrics';
 import { moderateChat } from '@/lib/ai-chat-moderation';
 import { clientKey, getClientIp } from '@/lib/client-ip';
 import { pageMetaDescription } from '@/lib/page-meta';
@@ -33,6 +35,11 @@ interface CustomDocument extends DocumentData {
 const searchServers: Record<VersionName, Promise<Document<CustomDocument>>> = {
   latest: createSearchServer(source),
   v2: createSearchServer(v2Source),
+};
+
+const pagePaths = {
+  latest: new Set(source.getPages().map((page) => page.url)),
+  v2: new Set(v2Source.getPages().map((page) => page.url)),
 };
 
 async function createSearchServer(docs: typeof source | typeof v2Source) {
@@ -100,7 +107,10 @@ const maxResultChars = 4000;
 const maxOutputTokens = 1500;
 
 export async function POST(req: Request) {
+  const metrics = chatMetrics(req);
+  if (metrics) after(metrics.flush);
   if (!isAllowedOrigin(req.headers.get('origin'))) {
+    metrics?.finish('origin_denied');
     return text('This origin may not use the AI chat.', 403);
   }
 
@@ -108,6 +118,7 @@ export async function POST(req: Request) {
   const ip = getClientIp(req.headers);
   const taken = takeQuestion(ip ? clientKey(ip) : 'unknown', limits);
   if (!taken.ok) {
+    metrics?.finish('rate_limited');
     return text(`Too many questions. Please try again ${waitText(taken.retryAfter)}.`, 429, {
       'Retry-After': String(taken.retryAfter),
     });
@@ -115,13 +126,14 @@ export async function POST(req: Request) {
 
   const safetySecret = aiChatSafetySecret();
   if (!safetySecret) {
+    metrics?.finish('unavailable');
     return Response.json({ error: 'AI chat is not available' }, { status: 503 });
   }
 
   const body = await readBody(req, limits.maxBodyBytes);
   if (body === null) return text('This conversation is too long. Please start a new chat.', 413);
 
-  let reqJson: { version?: unknown; messages?: unknown };
+  let reqJson: { id?: unknown; trigger?: unknown; version?: unknown; messages?: unknown };
   try {
     reqJson = JSON.parse(body);
   } catch {
@@ -139,50 +151,75 @@ export async function POST(req: Request) {
   if (!validated.success) return text('Invalid request.', 400);
 
   const messages = keepTextParts(validated.data);
-  if (messages.at(-1)?.role !== 'user') return text('Invalid request.', 400);
+  const question = messages.at(-1);
+  if (question?.role !== 'user') return text('Invalid request.', 400);
   const tooLong = checkLength(messages, limits);
   if (tooLong) return text(tooLong, 413);
 
+  metrics?.question(reqJson.id, reqJson.trigger, version, question, pagePaths[version]);
   const moderation = await moderateChat(messages, req.signal);
-  if (moderation === 'flagged') return text(chatFlagged, 400);
+  metrics?.moderated();
+  if (moderation === 'flagged') {
+    metrics?.finish('flagged');
+    return text(chatFlagged, 400);
+  }
   if (moderation !== 'safe' || req.signal.aborted) {
+    metrics?.finish(req.signal.aborted ? 'cancelled' : 'moderation_error');
     return text('The safety check is unavailable. Please try again later.', 503);
   }
 
   const blocked = new AbortController();
-  const result = streamText({
-    model: openai(process.env.OPENAI_MODEL ?? 'gpt-4.1-mini'),
-    maxRetries: 0,
-    stopWhen: stepCountIs(5),
-    maxOutputTokens,
-    abortSignal: AbortSignal.any([req.signal, blocked.signal]),
-    tools: {
-      search: createSearchTool(searchServers[version]),
+  const trace = await metrics?.accept();
+  const modelMessages = await convertToModelMessages<ChatUIMessage>(messages, {
+    convertDataPart(part) {
+      if (part.type === 'data-client')
+        return {
+          type: 'text',
+          text: `[Client Context: ${JSON.stringify(part.data)}]`,
+        };
     },
-    instructions: systemPrompt(version),
-    messages: await convertToModelMessages<ChatUIMessage>(messages, {
-      convertDataPart(part) {
-        if (part.type === 'data-client')
-          return {
-            type: 'text',
-            text: `[Client Context: ${JSON.stringify(part.data)}]`,
-          };
-      },
-    }),
-    toolChoice: 'auto',
-    providerOptions: ip
-      ? { openai: { safetyIdentifier: safetyId(clientKey(ip), safetySecret) } }
-      : undefined,
   });
+  const generate = () =>
+    streamText({
+      telemetry: trace?.telemetry ?? { isEnabled: false },
+      onChunk({ chunk }) {
+        if (chunk.type === 'text-delta' && chunk.text) metrics?.text(chunk.text);
+      },
+      onAbort() {
+        metrics?.finish('cancelled');
+      },
+      onEnd({ finishReason }) {
+        if (finishReason === 'content-filter') metrics?.finish('flagged');
+        else if (finishReason === 'interrupted') metrics?.finish('cancelled');
+        else metrics?.finish(finishReason === 'error' ? 'model_error' : 'completed');
+      },
+      model: openai(process.env.OPENAI_MODEL ?? 'gpt-4.1-mini'),
+      maxRetries: 0,
+      stopWhen: stepCountIs(5),
+      maxOutputTokens,
+      abortSignal: AbortSignal.any([req.signal, blocked.signal]),
+      tools: {
+        search: createSearchTool(searchServers[version], metrics),
+      },
+      instructions: systemPrompt(version),
+      messages: modelMessages,
+      toolChoice: 'auto',
+      providerOptions: ip
+        ? { openai: { safetyIdentifier: safetyId(clientKey(ip), safetySecret) } }
+        : undefined,
+    });
 
+  const result = trace ? trace.run(generate) : generate();
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
       stream: result.stream,
       onError(error) {
         if (isIdentifierBlocked(error)) {
+          metrics?.finish('blocked');
           blocked.abort();
           return chatBlocked;
         }
+        metrics?.finish('model_error');
         return 'An error occurred.';
       },
     }),
@@ -292,7 +329,10 @@ function safetyId(key: string, secret: string) {
 }
 
 /** A tool that searches one docs version. */
-function createSearchTool(searchServer: Promise<Document<CustomDocument>>) {
+function createSearchTool(
+  searchServer: Promise<Document<CustomDocument>>,
+  metrics: ReturnType<typeof chatMetrics>,
+) {
   return tool({
     description: 'Search the docs content and return raw JSON results.',
     inputSchema: z.object({
@@ -300,16 +340,22 @@ function createSearchTool(searchServer: Promise<Document<CustomDocument>>) {
       limit: z.number().int().min(1).max(8).default(5),
     }),
     async execute({ query, limit }): Promise<InferToolOutput<SearchTool>> {
-      const search = await searchServer;
-      const results = await search.searchAsync(query, { limit, merge: true, enrich: true });
-      return results.map((result) =>
-        result.doc
-          ? {
-              ...result,
-              doc: { ...result.doc, content: result.doc.content.slice(0, maxResultChars) },
-            }
-          : result,
-      );
+      try {
+        const search = await searchServer;
+        const results = await search.searchAsync(query, { limit, merge: true, enrich: true });
+        metrics?.search(results.flatMap((result) => (result.doc ? [result.doc.url] : [])));
+        return results.map((result) =>
+          result.doc
+            ? {
+                ...result,
+                doc: { ...result.doc, content: result.doc.content.slice(0, maxResultChars) },
+              }
+            : result,
+        );
+      } catch (error) {
+        metrics?.search();
+        throw error;
+      }
     },
   }) satisfies SearchTool;
 }
