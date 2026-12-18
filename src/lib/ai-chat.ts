@@ -1,4 +1,10 @@
-/** Whether the AI chat is on: true when `OPENAI_API_KEY` is set. Server only. Static pages read it at build time. */
+/** Server only. Static pages check chat availability at build time. */
 export function isAIChatEnabled(): boolean {
-  return Boolean(process.env.OPENAI_API_KEY);
+  return Boolean(aiChatSafetySecret());
+}
+
+/** Returns the server-only secret when both chat credentials are set. */
+export function aiChatSafetySecret() {
+  if (!process.env.OPENAI_API_KEY?.trim()) return undefined;
+  return process.env.AI_CHAT_SAFETY_SECRET?.trim() || undefined;
 }

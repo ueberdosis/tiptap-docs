@@ -1,3 +1,4 @@
+import { getClientIp } from './client-ip.ts';
 import { isProductionSite } from './shared.ts';
 
 /**
@@ -32,15 +33,6 @@ export function getPostHogConfig(): PostHogConfig | null {
 /** The first entry of a comma-separated header. */
 export function firstValue(header: string | null) {
   return header?.split(',')[0]?.trim() || null;
-}
-
-/** The client IP from proxy headers, or null. */
-export function getClientIp(headers: Headers) {
-  return (
-    firstValue(headers.get('x-forwarded-for')) ??
-    firstValue(headers.get('x-real-ip')) ??
-    firstValue(headers.get('cf-connecting-ip'))
-  );
 }
 
 /** The public host. Behind a reverse proxy the request carries the internal one. */
