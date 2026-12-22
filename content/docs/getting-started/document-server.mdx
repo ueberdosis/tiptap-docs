@@ -1,0 +1,335 @@
+---
+title: Document Server quick start
+keywords: [collaboration server, realtime collaboration, multiplayer editor]
+meta:
+  title: Document Server quick start | Tiptap Docs
+  description: Set up the Tiptap Document Server and connect your editor. The Document Server stores your documents, and real-time collaboration, comments, versions, and the REST API need it.
+  category: Collaboration
+---
+
+import {
+  FileClockIcon,
+  MessageSquareIcon,
+  ServerIcon,
+  WebhookIcon,
+} from 'lucide-react'
+import { Step, Steps } from 'fumadocs-ui/components/steps'
+import { Tab, Tabs } from '@/components/synced-tabs'
+
+<Intro>
+Connect your editor to the Document Server to use Tiptap's built-in features, such as real-time collaboration, version history, and comments.
+</Intro>
+
+The Document Server stores your documents and includes an API to edit them on the server. It is available as a cloud service or for self-hosting (on-premises).
+
+This guide uses the cloud service. You need an editor, such as the one from the [Editor quick start](/docs/getting-started/editor).
+
+<Steps>
+<Step>
+
+## Create an account and start the server
+
+1. [Create a Tiptap account](https://cloud.tiptap.dev/register) and start the [free trial](https://cloud.tiptap.dev/v2?trial=true). If you already have a [paid plan](https://cloud.tiptap.dev/v2/billing), you don't need the trial.
+2. Open the [dashboard](https://cloud.tiptap.dev/) and click `Add environment`. Enter a name and pick the region closest to your users. The server starts when you save.
+3. Open the [configuration page](https://cloud.tiptap.dev/v2/configuration/document-server) and copy the **Document server ID**. Your editor needs it to find the server.
+
+</Step>
+<Step>
+
+## Install the packages
+
+Your editor connects to the server with a package from Tiptap's private registry. To install it, npm needs a token. Copy the token from [Pro Extensions](https://cloud.tiptap.dev/v2/features/pro-extensions) in the dashboard, and set it as `TIPTAP_PRO_TOKEN` in your terminal:
+
+```bash
+export TIPTAP_PRO_TOKEN=your-token
+```
+
+Then create this file next to your `package.json`:
+
+```ini title=".npmrc"
+@tiptap-pro:registry=https://registry.tiptap.dev/
+//registry.tiptap.dev/:_authToken=${TIPTAP_PRO_TOKEN}
+```
+
+Now install the packages:
+
+```bash
+npm install @tiptap-pro/provider @tiptap/extension-collaboration @tiptap/y-tiptap yjs y-protocols jose
+```
+
+If npm returns `E403`, the token is missing or wrong. If npm returns `E404`, it can't find the `.npmrc` file. The [registry guide](/docs/guides/pro-extensions) explains the setup for Yarn, pnpm, and CI.
+
+</Step>
+<Step>
+
+## Create a test token
+
+Your editor shows the server a JWT, a signed token that says which documents the user can open. In production, your backend signs these tokens. For this guide, you sign one yourself with a small script.
+
+In the [dashboard](https://cloud.tiptap.dev/), open `Authentication` for the environment you created:
+
+1. Copy the **environment ID**.
+2. Under `Secrets`, click `Add Secret` and copy the **private key**. The dashboard shows it only once.
+
+Add both to `.env.local` next to your `package.json`, and create the file if it doesn't exist. Because the private key has several lines, put it in quotes, with its `BEGIN` and `END` lines:
+
+```sh title=".env.local"
+TIPTAP_ENVIRONMENT_ID=your-environment-id
+TIPTAP_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----
+your-private-key
+-----END PRIVATE KEY-----"
+```
+
+Don't commit this file to Git, and never use the private key in frontend code, because anyone who has it can sign tokens for your documents.
+
+Then create the script in the same folder:
+
+```js title="create-token.mjs"
+import { importPKCS8, SignJWT } from 'jose'
+
+const privateKey = await importPKCS8(process.env.TIPTAP_PRIVATE_KEY, 'ES256')
+
+const token = await new SignJWT({
+  // Allows reading and editing this one document
+  permissions: [{ action: 'Documents:Write', resource: 'my-first-document' }],
+})
+  .setProtectedHeader({ alg: 'ES256' })
+  .setIssuer(process.env.TIPTAP_ENVIRONMENT_ID)
+  .setAudience('Documents')
+  .setIssuedAt()
+  .setExpirationTime('1d')
+  .sign(privateKey)
+
+console.log(token)
+```
+
+Run the script and copy the JWT it prints:
+
+```bash
+node --env-file=.env.local create-token.mjs
+```
+
+</Step>
+<Step>
+
+## Connect the editor
+
+Replace your editor with this code, and fill in the Document server ID and the JWT. The provider opens the document on the server that `name` points to. The Collaboration extension stores the document in a `Y.Doc` from Yjs, the library that merges changes from several people:
+
+<Tabs groupId="framework" persist items={['React', 'Vue', 'Next.js', 'JavaScript']}>
+<Tab value="React">
+
+```tsx title="src/Tiptap.tsx"
+import { useEffect } from 'react'
+import { EditorContent, useEditor } from '@tiptap/react'
+import Collaboration from '@tiptap/extension-collaboration'
+import StarterKit from '@tiptap/starter-kit'
+import { TiptapCollabProvider } from '@tiptap-pro/provider'
+import * as Y from 'yjs'
+
+// Holds the document and merges everyone's changes
+const doc = new Y.Doc()
+
+export default function Tiptap() {
+  const editor = useEditor({
+    extensions: [
+      // Collaboration brings its own undo history
+      StarterKit.configure({ undoRedo: false }),
+      Collaboration.configure({ document: doc }),
+    ],
+  })
+
+  useEffect(() => {
+    const provider = new TiptapCollabProvider({
+      appId: 'YOUR_DOCUMENT_SERVER_ID',
+      token: 'YOUR_JWT',
+      name: 'my-first-document',
+      document: doc,
+    })
+
+    return () => provider.destroy()
+  }, [])
+
+  return <EditorContent editor={editor} />
+}
+```
+
+</Tab>
+<Tab value="Vue">
+
+```html title="src/components/Tiptap.vue"
+<script setup lang="ts">
+  import { onBeforeUnmount, onMounted } from 'vue'
+  import { EditorContent, useEditor } from '@tiptap/vue-3'
+  import Collaboration from '@tiptap/extension-collaboration'
+  import StarterKit from '@tiptap/starter-kit'
+  import { TiptapCollabProvider } from '@tiptap-pro/provider'
+  import * as Y from 'yjs'
+
+  // Holds the document and merges everyone's changes
+  const doc = new Y.Doc()
+  let provider: TiptapCollabProvider | undefined
+
+  const editor = useEditor({
+    extensions: [
+      // Collaboration brings its own undo history
+      StarterKit.configure({ undoRedo: false }),
+      Collaboration.configure({ document: doc }),
+    ],
+  })
+
+  onMounted(() => {
+    provider = new TiptapCollabProvider({
+      appId: 'YOUR_DOCUMENT_SERVER_ID',
+      token: 'YOUR_JWT',
+      name: 'my-first-document',
+      document: doc,
+    })
+  })
+
+  onBeforeUnmount(() => provider?.destroy())
+</script>
+
+<template>
+  <EditorContent :editor="editor" />
+</template>
+```
+
+</Tab>
+<Tab value="Next.js">
+
+```tsx title="components/Tiptap.tsx"
+'use client'
+
+import { useEffect } from 'react'
+import { EditorContent, useEditor } from '@tiptap/react'
+import Collaboration from '@tiptap/extension-collaboration'
+import StarterKit from '@tiptap/starter-kit'
+import { TiptapCollabProvider } from '@tiptap-pro/provider'
+import * as Y from 'yjs'
+
+// Holds the document and merges everyone's changes
+const doc = new Y.Doc()
+
+export default function Tiptap() {
+  const editor = useEditor({
+    extensions: [
+      // Collaboration brings its own undo history
+      StarterKit.configure({ undoRedo: false }),
+      Collaboration.configure({ document: doc }),
+    ],
+    immediatelyRender: false,
+  })
+
+  useEffect(() => {
+    const provider = new TiptapCollabProvider({
+      appId: 'YOUR_DOCUMENT_SERVER_ID',
+      token: 'YOUR_JWT',
+      name: 'my-first-document',
+      document: doc,
+    })
+
+    return () => provider.destroy()
+  }, [])
+
+  return <EditorContent editor={editor} />
+}
+```
+
+</Tab>
+<Tab value="JavaScript">
+
+```js title="src/main.js"
+import './style.css'
+import { Editor } from '@tiptap/core'
+import Collaboration from '@tiptap/extension-collaboration'
+import StarterKit from '@tiptap/starter-kit'
+import { TiptapCollabProvider } from '@tiptap-pro/provider'
+import * as Y from 'yjs'
+
+// Holds the document and merges everyone's changes
+const doc = new Y.Doc()
+
+new Editor({
+  element: document.querySelector('#editor'),
+  extensions: [
+    // Collaboration brings its own undo history
+    StarterKit.configure({ undoRedo: false }),
+    Collaboration.configure({ document: doc }),
+  ],
+})
+
+new TiptapCollabProvider({
+  appId: 'YOUR_DOCUMENT_SERVER_ID',
+  token: 'YOUR_JWT',
+  name: 'my-first-document',
+  document: doc,
+})
+```
+
+</Tab>
+</Tabs>
+
+The code doesn't set `content` anymore, because the editor loads the text from the server. A new document on the server is empty, so you don't see "Hello World!" anymore. Learn how to [set the initial content of a new document](/docs/collaboration/getting-started/install#initialize-content-properly).
+
+</Step>
+<Step>
+
+## See it work
+
+1. Run `npm run dev`, open the address it prints, and type a sentence. Wait a few seconds and reload the page. The text is still there, because the server has stored it.
+2. Open the same address in a second window. When you type in one window, the text appears in the other.
+
+If the text doesn't appear in the other window, check the Document server ID and the JWT. The JWT expires after one day. To get a new one, run the script again and paste the new JWT into your code.
+
+</Step>
+<Step>
+
+## Set up authentication for production
+
+Before you go live, replace the test token. Your backend generates a JWT for each user, which sets the documents that this user can read, edit, or comment on. To set this up, follow the [authentication guide](/docs/collaboration/getting-started/authenticate).
+
+</Step>
+</Steps>
+
+## What you can do now
+
+Because the server stores your documents, you can add these features. Which ones you can use depends on your [plan](https://tiptap.dev/pricing):
+
+<Cards>
+  <FeatureCard
+    icon={<MessageSquareIcon className="text-fd-primary" />}
+    title="Comments"
+    actions={[{ label: 'Add comments', href: '/docs/comments/getting-started/overview' }]}
+  >
+    Let users discuss a passage right in the document.
+  </FeatureCard>
+  <FeatureCard
+    icon={<FileClockIcon className="text-fd-primary" />}
+    title="Versions"
+    actions={[{ label: 'Save versions', href: '/docs/collaboration/documents/snapshot' }]}
+  >
+    Save versions of a document and go back to an earlier one.
+  </FeatureCard>
+  <FeatureCard
+    icon={<ServerIcon className="text-fd-primary" />}
+    title="REST API"
+    actions={[{ label: 'Use the API', href: '/docs/collaboration/documents/rest-api' }]}
+  >
+    Create, read, and change documents from your backend.
+  </FeatureCard>
+  <FeatureCard
+    icon={<WebhookIcon className="text-fd-primary" />}
+    title="Webhooks"
+    actions={[{ label: 'Set up webhooks', href: '/docs/collaboration/core-concepts/webhooks' }]}
+  >
+    Let the server notify your backend when a document changes.
+  </FeatureCard>
+</Cards>
+
+<FeatureCard
+  title="Do you need the Document Server on-premises?"
+  actions={[{ label: 'Talk to our team', href: 'https://tiptap.dev/contact-sales' }]}
+>
+  On an Enterprise plan, you can run the Document Server on your own servers, so your documents stay in your infrastructure. Our team helps you plan the setup.
+</FeatureCard>

@@ -51,6 +51,17 @@ ${children}
 `;
 }
 
+/** One tab with its name above, since Markdown shows all tabs below each other. */
+function Tab({ value, children }: Children & { value?: string }) {
+  asMarkdown();
+  return md`
+**${value}**
+
+${children}
+
+`;
+}
+
 /** A card list: list lines without blank lines between them. */
 async function Cards({ children }: Children) {
   asMarkdown();
@@ -114,6 +125,12 @@ export function getMarkdownComponents(version: VersionName): MDXComponents {
     IncidentCard: Card,
     // Content, so the Markdown keeps it as the first paragraph
     Intro: ChildrenOnly,
+    Step: ChildrenOnly,
+    Steps: ChildrenOnly,
+    Tab,
+    Tabs: ChildrenOnly,
+    // A layout wrapper around the header demo, which Markdown leaves out
+    TocSpan: Nothing,
   };
   return new Proxy(components, {
     get(target, key) {

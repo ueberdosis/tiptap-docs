@@ -1,0 +1,299 @@
+---
+title: AI Toolkit quick start
+keywords: [ai agent, llm, server ai toolkit]
+meta:
+  title: AI Toolkit quick start | Tiptap Docs
+  description: Build a first AI agent that reads and edits a Tiptap document. Connect the AI Toolkit and your own AI model in a Next.js app.
+  category: AI Toolkit
+---
+
+import { GitPullRequestIcon, MessagesSquareIcon, ServerIcon, WrenchIcon } from 'lucide-react'
+import { Step, Steps } from 'fumadocs-ui/components/steps'
+
+<Intro>
+The AI Toolkit connects your AI agent to Tiptap documents. It is a set of tools that your AI uses to edit a document in real time, suggest changes, and leave comments.
+</Intro>
+
+<EnterpriseCard variant="server-ai-toolkit" renderMode="sidebar" />
+
+The AI Toolkit is a backend service that can connect to the Document Server. It is available in Tiptap Cloud or for self-hosting (on-premises). To see what an agent can do, [try the demo](#what-to-do-next).
+
+This guide uses a Next.js app, such as the one from the [Editor quick start](/docs/getting-started/editor), for both the editor and the backend of your agent. Before you start, [ask our team for access](https://tiptap.dev/contact-sales?form=server-ai-toolkit) to the AI Toolkit for your [Tiptap account](https://cloud.tiptap.dev/register), and create an [OpenAI API key](https://platform.openai.com/api-keys).
+
+<Steps>
+<Step>
+
+## Install the packages
+
+```bash
+npm install @tiptap/ai-toolkit ai @ai-sdk/openai jose
+```
+
+`@tiptap/ai-toolkit` contains the extension and the functions your editor needs. `ai` and `@ai-sdk/openai` are the [AI SDK](https://ai-sdk.dev/), which calls the model. Your server uses `jose` to sign the token for the AI Toolkit.
+
+</Step>
+<Step>
+
+## Add your keys
+
+In the [dashboard](https://cloud.tiptap.dev/), open `Authentication`:
+
+1. Copy the **environment ID**.
+2. Under `Secrets`, click `Add Secret` and copy the **private key**. The dashboard shows it only once.
+
+Add both to `.env.local` next to your `package.json`, together with the API key of your AI model. Create the file if it doesn't exist. Because the private key has several lines, put it in quotes, with its `BEGIN` and `END` lines:
+
+```sh title=".env.local"
+TIPTAP_ENVIRONMENT_ID=your-environment-id
+TIPTAP_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----
+your-private-key
+-----END PRIVATE KEY-----"
+OPENAI_API_KEY=your-openai-key
+```
+
+Don't commit this file to Git, because anyone with these keys can use your accounts. The [authentication guide](/docs/authentication) explains how the keys and tokens work.
+
+</Step>
+<Step>
+
+## Build the agent
+
+Your backend calls both the AI model and the AI Toolkit. The model decides what to change, and the AI Toolkit applies the change to the document.
+
+The first file sends requests to the AI Toolkit. With each request, your server sends a token that it signs with the private key:
+
+```ts title="lib/ai-toolkit.ts"
+import { importPKCS8, SignJWT } from 'jose'
+
+// Signs a token that allows the AI Toolkit for 30 minutes
+async function createToken() {
+  const privateKey = await importPKCS8(process.env.TIPTAP_PRIVATE_KEY!, 'ES256')
+
+  return new SignJWT({ permissions: [{ action: 'AI:Toolkit', resource: '*' }] })
+    .setProtectedHeader({ alg: 'ES256' })
+    .setIssuer(process.env.TIPTAP_ENVIRONMENT_ID!)
+    .setAudience('AI')
+    .setIssuedAt()
+    .setExpirationTime('30m')
+    .sign(privateKey)
+}
+
+export async function callAiToolkit(endpoint: 'fetch-tools' | 'execute-tool', body: object) {
+  const response = await fetch(`https://api.tiptap.dev/v4/ai/toolkit/${endpoint}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${await createToken()}`,
+    },
+    body: JSON.stringify(body),
+  })
+
+  if (!response.ok) {
+    const message = `AI Toolkit answered ${response.status}: ${await response.text()}`
+    // The AI SDK passes errors of a tool only to the model, so log them here
+    console.error(message)
+    throw new Error(message)
+  }
+
+  return response.json()
+}
+```
+
+The second file is the agent. It gives the model two tools, `tiptapRead` and `tiptapEdit`, and the instructions for them, `systemPrompt`:
+
+```ts title="app/api/agent/route.ts"
+import { openai } from '@ai-sdk/openai'
+import { jsonSchema, tool, ToolLoopAgent } from 'ai'
+import { callAiToolkit } from '@/lib/ai-toolkit'
+
+type ToolDefinition = { name: string; description: string; inputSchema: object }
+
+export async function POST(request: Request) {
+  const { prompt, editorContext, content } = await request.json()
+  let document = content
+  let lastCall: Promise<unknown> = Promise.resolve()
+
+  const { systemPrompt, tools } = await callAiToolkit('fetch-tools', {
+    editorContext,
+    tools: { tiptapRead: true, tiptapEdit: true },
+  })
+
+  // Runs a tool call of the model and keeps the changed document
+  async function runTool(name: string, input: unknown) {
+    const result = await callAiToolkit('execute-tool', {
+      editorContext,
+      document: { type: 'inline', content: document },
+      tool: { name, input },
+    })
+
+    if (result.docChanged) document = result.document
+
+    return result.tool.output
+  }
+
+  const agent = new ToolLoopAgent({
+    model: openai('gpt-6-luna'),
+    instructions: `You edit the user's document.\n\n${systemPrompt}`,
+    tools: Object.fromEntries(
+      tools.map(({ name, description, inputSchema }: ToolDefinition) => [
+        name,
+        tool({
+          description,
+          inputSchema: jsonSchema(inputSchema),
+          // Tiptap JSON does not fit the strict mode of some models
+          strict: false,
+          // Waits for the last call, because each call needs the document it returned
+          execute: (input) => {
+            lastCall = lastCall.catch(() => {}).then(() => runTool(name, input))
+            return lastCall
+          },
+        }),
+      ]),
+    ),
+  })
+
+  const { text } = await agent.generate({ prompt })
+
+  return Response.json({ text, document })
+}
+```
+
+With `inline`, your server sends the document with each request, so you don't need the Document Server. To use a model from another company, set `model` to its [AI SDK provider](https://ai-sdk.dev/providers/ai-sdk-providers). If your backend doesn't use JavaScript, call the [REST API](/docs/ai/ai-toolkit/api-reference/rest-api) from your own language.
+
+</Step>
+<Step>
+
+## Connect the editor
+
+Replace everything in your editor component. If you already use other extensions, keep them in the list and add `ServerAiToolkit`. The component sends the user's request and the document to the agent, and shows the document that the agent returns:
+
+```tsx title="components/Tiptap.tsx"
+'use client'
+
+import { type FormEvent, useState } from 'react'
+import { getEditorContext, ServerAiToolkit } from '@tiptap/ai-toolkit'
+import { EditorContent, useEditor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+
+export default function Tiptap() {
+  const [prompt, setPrompt] = useState('Add a title and a list of three fruits')
+  const [answer, setAnswer] = useState('')
+  const [isWorking, setIsWorking] = useState(false)
+
+  const editor = useEditor({
+    extensions: [StarterKit, ServerAiToolkit],
+    content: '<p>Hello World!</p>',
+    immediatelyRender: false,
+  })
+
+  async function askAgent(event: FormEvent) {
+    event.preventDefault()
+    if (!editor) return
+
+    // Nobody types while the agent works, because its result replaces the content
+    editor.setEditable(false)
+    setIsWorking(true)
+    setAnswer('Working...')
+
+    try {
+      const response = await fetch('/api/agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          editorContext: getEditorContext(editor),
+          content: editor.getJSON(),
+        }),
+      })
+
+      if (!response.ok) throw new Error('The agent failed. See the terminal.')
+
+      const { text, document } = await response.json()
+      editor.commands.setContent(document, { errorOnInvalidContent: true })
+      setAnswer(text)
+    } catch (error) {
+      setAnswer(String(error))
+    } finally {
+      editor.setEditable(true)
+      setIsWorking(false)
+    }
+  }
+
+  return (
+    <>
+      <EditorContent editor={editor} />
+      <form onSubmit={askAgent} style={{ width: '100%', maxWidth: '40rem', margin: '0 auto' }}>
+        <input
+          aria-label="Edit request"
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          style={{ width: '100%', padding: '0.5rem', border: '1px solid #ccc' }}
+        />
+        <button
+          type="submit"
+          disabled={isWorking}
+          style={{ padding: '0.5rem', border: '1px solid #ccc' }}
+        >
+          Ask the agent
+        </button>
+        <p>{answer}</p>
+      </form>
+    </>
+  )
+}
+```
+
+`getEditorContext` tells the AI Toolkit which content your editor allows. If you built your own nodes, [describe them to the AI](/docs/ai/ai-toolkit/advanced-guides/custom-nodes) first. The `ServerAiToolkit` extension adds a `_hash` attribute to each block, such as a paragraph, so the model can name the block it wants to change. You will see this attribute in your saved documents.
+
+Run `npm run dev`, open the address it prints, and click `Ask the agent`. After a moment, the title and the list appear in the editor.
+
+If the agent fails, the terminal shows the reason:
+
+- **`feature_not_available`**: your Tiptap account has no access to the AI Toolkit yet.
+- **`origin_not_allowed`**: your server's origin is not in the list of allowed origins of your environment. Check that list, or [ask our team](https://tiptap.dev/contact-sales?form=server-ai-toolkit).
+- **`AI Toolkit answered 401`**: check the environment ID and the private key.
+
+</Step>
+</Steps>
+
+## What to do next
+
+You can let users review what the agent changes. In this demo, the agent [suggests changes](/docs/ai/ai-toolkit/agents/tracked-changes) with Tracked Changes, a paid extension, and you accept or reject them:
+
+<CodeDemo
+  isLarge
+  path=""
+  isScrollable
+  src="https://ai-toolkit-demos.vercel.app/server-ai-tracked-changes"
+/>
+
+<Cards>
+  <FeatureCard
+    icon={<MessagesSquareIcon className="text-fd-primary" />}
+    title="Build a chat"
+    actions={[{ label: 'Build it', href: '/docs/ai/ai-toolkit/agents/ai-agent-chatbot' }]}
+  >
+    Let users talk to the agent while it works on the document.
+  </FeatureCard>
+  <FeatureCard
+    icon={<GitPullRequestIcon className="text-fd-primary" />}
+    title="Review the edits"
+    actions={[{ label: 'Add a review', href: '/docs/ai/ai-toolkit/agents/tracked-changes' }]}
+  >
+    Show the agent's edits as suggestions, like in the demo.
+  </FeatureCard>
+  <FeatureCard
+    icon={<ServerIcon className="text-fd-primary" />}
+    title="Edit stored documents"
+    actions={[{ label: 'Start the server', href: '/docs/getting-started/document-server' }]}
+  >
+    When the agent edits a document on the Document Server, everyone who has it open sees the edits right away.
+  </FeatureCard>
+  <FeatureCard
+    icon={<WrenchIcon className="text-fd-primary" />}
+    title="Add more tools"
+    actions={[{ label: 'See all tools', href: '/docs/ai/ai-toolkit/api-reference/rest-api#available-tools' }]}
+  >
+    Let the agent search the document or proofread it.
+  </FeatureCard>
+</Cards>
