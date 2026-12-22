@@ -1,0 +1,264 @@
+---
+title: Collaboration
+description: Let several people edit one document on pages, with named cursors, a shared page setup and content that is added only once.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Collaboration | Tiptap Pages Docs
+  description: Let several people edit one document on pages, with named cursors, a shared page setup and content that is added only once.
+  category: Pages
+---
+
+<Intro>
+Let several people write in the same document at the same time, each with the document on pages.
+</Intro>
+
+<HeaderDemo viewer view="preview" isPro frameworks="React" path="/Extensions/PaginationCollaboration" caption={<>In this demo, type on one side and watch the other. Then go offline, edit both sides and go online again.</>} />
+
+## Connect your provider
+
+Pages connects to Tiptap Collaboration through its `source` option, not through the Collaboration extension. Install the provider, which syncs the document with Tiptap Cloud, and the packages it needs:
+
+```bash
+npm install @tiptap-pro/provider @tiptap/y-tiptap yjs
+```
+
+Create the provider, then pass its document to `createSourceCollaboration()`. Replace `YOUR_APP_ID` and `YOUR_JWT` with the ID of your Tiptap Cloud app and a [token](/docs/collaboration/getting-started/authenticate) for the user. The `name` says which document to open:
+
+```ts tab="Vanilla"
+import { createPaginationEditor, pageSetup, Pagination } from '@tiptap-pro/extension-pagination'
+import { createSourceCollaboration } from '@tiptap-pro/extension-pagination/collaboration'
+import { TiptapCollabProvider } from '@tiptap-pro/provider'
+import StarterKit from '@tiptap/starter-kit'
+
+const element = document.querySelector('#editor')
+
+if (!(element instanceof HTMLElement)) {
+  throw new Error('The page has no #editor element')
+}
+
+const provider = new TiptapCollabProvider({
+  appId: 'YOUR_APP_ID',
+  name: 'lease-2026-014',
+  token: 'YOUR_JWT',
+})
+
+const editor = createPaginationEditor({
+  element,
+  content: '',
+  extensions: [
+    StarterKit,
+    Pagination.configure({
+      setup: pageSetup('A4'),
+      source: createSourceCollaboration({
+        document: provider.document,
+        awareness: provider.awareness,
+        user: { name: 'Ada Meyer', color: '#e11d48' },
+      }),
+    }),
+  ],
+})
+```
+
+```tsx tab="React"
+'use client'
+
+import { pageSetup, Pagination } from '@tiptap-pro/extension-pagination'
+import { createSourceCollaboration } from '@tiptap-pro/extension-pagination/collaboration'
+import { PaginationContent, usePaginationEditor } from '@tiptap-pro/extension-pagination-react'
+import { TiptapCollabProvider } from '@tiptap-pro/provider'
+import StarterKit from '@tiptap/starter-kit'
+import { useEffect, useMemo, useState } from 'react'
+
+export function SharedLease() {
+  const [provider, setProvider] = useState<TiptapCollabProvider | null>(null)
+
+  useEffect(() => {
+    const created = new TiptapCollabProvider({
+      appId: 'YOUR_APP_ID',
+      name: 'lease-2026-014',
+      token: 'YOUR_JWT',
+    })
+    setProvider(created)
+
+    return () => created.destroy()
+  }, [])
+
+  return provider ? <SharedPages provider={provider} /> : null
+}
+
+function SharedPages({ provider }: { provider: TiptapCollabProvider }) {
+  const extensions = useMemo(
+    () => [
+      StarterKit,
+      Pagination.configure({
+        setup: pageSetup('A4'),
+        source: createSourceCollaboration({
+          document: provider.document,
+          awareness: provider.awareness,
+          user: { name: 'Ada Meyer', color: '#e11d48' },
+        }),
+      }),
+    ],
+    [provider],
+  )
+  const { editor } = usePaginationEditor({ content: '', extensions }, [provider])
+
+  return <PaginationContent editor={editor} />
+}
+```
+
+<Callout title="Give all users the same extensions." type="warning">
+For example, when a browser without the heading extension opens the document, it deletes the headings for everyone. To add Pages or an extension to an app in use, [protect the open tabs](#protect-open-tabs-during-an-update).
+</Callout>
+
+Keep `content` empty, because the provider loads the text. The provider also saves every change, so you do not need `onUpdate` to save.
+
+Call `createSourceCollaboration()` once for each open editor. When two editors share one result, they overwrite each other's text.
+
+If you host Tiptap Collaboration yourself, pass the address of your server as `baseUrl` instead of `appId`. With your own Hocuspocus server, pass the `document` and `awareness` of your `HocuspocusProvider`.
+
+### Protect open tabs during an update
+
+When a tab stayed open, it still runs the old version of your app. By default, that tab deletes content that the old version does not know, for every user. For example, after an update that adds footnotes, the old tab deletes the notes.
+
+To prevent this, set `onInvalidContent` from your first release on, because the old tab needs it in its own code. If your app is already in use without it, release it first, and add the new extension once all users have reloaded. The tab then leaves that content in place, becomes read-only, and calls your function, which asks the user to reload:
+
+```ts
+createSourceCollaboration({
+  document: provider.document,
+  awareness: provider.awareness,
+  user: { name: 'Ada Meyer', color: '#e11d48' },
+  onInvalidContent: () => {
+    document.querySelector('#reload-message')?.removeAttribute('hidden')
+  },
+})
+```
+
+The message is in your HTML:
+
+```html
+<p id="reload-message" role="alert" hidden>Reload the page to keep editing.</p>
+```
+
+The option needs `@tiptap/y-tiptap` 3.3.1 or later. With an older version, it does nothing.
+
+Do not use the editor in the function, because it can run while the editor is still being created. The tab becomes editable again after a reload, or once the content fits again. While it is read-only, `editor.isEditable` is `false`. Use it to disable your toolbar, because `editor.can()` can still return `true` for a command that then does nothing.
+
+When the shared document becomes empty, the tab also treats it as content that does not fit, for example after the user undoes the first edit of a new document. Every open tab then becomes read-only. The user can edit in a tab again after it reloads.
+
+The tab protects only new kinds of content. When you add a new setting to content that the old version already supports, such as [keeping a list on one page](/docs/pages/extension-behavior/lists), the old tab can still delete the setting when someone edits that list there.
+
+To add Pages to a Tiptap editor that is already in use, first release that editor with the same function in `Collaboration.configure({ document, ySyncOptions: { onInvalidContent } })`. Its old tabs then do not delete the headers and page breaks that Pages adds.
+
+## Cursors with names
+
+With the example, the editor already shows the cursor and selection of each other user, with their name. The `user` is the person in this browser, so fill it from your login.
+
+Write the color as a hex value with six digits, such as `#e11d48`. The editor shows any other value as orange.
+
+## Page setup
+
+Pages does not share the `setup` option between users. To give all users the same paper size and margins, save them in the document, such as from a [page format menu](/docs/pages/layout/page-format#size-and-margins-from-a-toolbar):
+
+```ts
+import { PAGE_FORMATS } from '@tiptap-pro/extension-pagination'
+
+editor.commands.setPageSetup({ format: PAGE_FORMATS.Letter })
+```
+
+Call it only after the provider's `synced` event. If you call it before that, it can add an empty page for everyone. For a new document, save the page setup [with its first content](#first-content).
+
+Page numbers can still differ between two users, for example when a font is missing on one computer.
+
+## First content
+
+To start a document from a template, create it on your server before anyone opens it. If each browser adds the template instead, the text can appear twice.
+
+This function sends the template and its page setup to the [REST API](/docs/collaboration/documents/rest-api) of Tiptap Cloud, which needs the Team plan to accept JSON. Pass a token with the `Documents:Api:All` permission. The token can open all your documents, so keep it on the server:
+
+```ts
+import {
+  createSourceSchema,
+  pageSetup,
+  Pagination,
+  withDocumentPageSetup,
+} from '@tiptap-pro/extension-pagination'
+import StarterKit from '@tiptap/starter-kit'
+
+const template = {
+  type: 'doc',
+  content: [
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Lease agreement' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'The lease begins on May 1, 2026.' }] },
+  ],
+}
+
+export async function createLease(name: string, token: string) {
+  const content = withDocumentPageSetup({
+    doc: template,
+    setup: pageSetup('A4'),
+    // The same extensions as in the browser
+    schema: createSourceSchema([StarterKit, Pagination]),
+  })
+
+  if (!content) {
+    throw new Error('The page setup does not fit this document')
+  }
+
+  const response = await fetch(
+    `https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/${encodeURIComponent(name)}?format=json`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(content),
+    },
+  )
+
+  // 409: the document exists, and the request does not change it
+  if (!response.ok && response.status !== 409) {
+    throw new Error(`The lease was not created: ${response.status}`)
+  }
+}
+```
+
+Pass the same `name` as to the provider. To change a shared document later, read [how to do it on a server](/docs/pages/guides/on-a-server).
+
+Without Tiptap Cloud, write the template into the Yjs document on your server, before any editor opens it. Do not add it with `setContent()` after the editor started. If you do, the editor adds the template to the undo history, and one undo empties the shared document for everyone.
+
+```ts
+import { createSourceSchema, Pagination } from '@tiptap-pro/extension-pagination'
+import type { JSONContent } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
+import type { Doc } from 'yjs'
+
+export function seedLease(document: Doc, content: JSONContent, field = 'default') {
+  const fragment = document.getXmlFragment(field)
+
+  // Leave a document alone that already has content
+  if (fragment.length > 0) {
+    return
+  }
+
+  // The same extensions as in the browser
+  const schema = createSourceSchema([StarterKit, Pagination])
+
+  prosemirrorJSONToYXmlFragment(schema, content, fragment)
+}
+```
+
+Call `withDocumentPageSetup()` as above and pass its result as `content`, so that the document contains the page setup too. If you set a `field` in `createSourceCollaboration()`, pass the same `field`. Otherwise, the editor opens the document without the template.
+
+## Error: createPaginationEditor does not take collaboration
+
+The editor throws this error when your `extensions` contain the Collaboration extension:
+
+```text
+createPaginationEditor does not take collaboration: it would share the pages along with the content. Leave it out of the extensions and pass Pagination.configure({ source: createSourceCollaboration({ document, awareness }) }), with createSourceCollaboration from '@tiptap-pro/extension-pagination/collaboration'.
+```
+
+Remove the Collaboration and CollaborationCaret extensions, and [connect the provider](#connect-your-provider) through `source`. If you had set a `field` in the Collaboration extension, pass the same `field` to `createSourceCollaboration()`. Otherwise, the editor opens the document empty.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/guides/collaboration/README.md. Change it there: the next sync overwrites edits made here. */}

@@ -1,0 +1,197 @@
+---
+title: Preview a note on hover
+description: Show a note with its formatting and links while the pointer is on its number.
+keywords:
+  - tooltip
+  - popup
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Preview a note on hover | Tiptap Footnotes Docs
+  description: Show a note with its formatting and links while the pointer is on its number.
+  category: Footnotes
+---
+
+<Intro>
+Show the text of a note next to its number, so the user can read it without leaving the sentence.
+</Intro>
+
+<HeaderDemo viewer view="preview" isPro frameworks="React" path="/Extensions/FootnotesHover" caption={<>In this demo, move the pointer onto a number. Then choose "Edit in place" and change the note in the card.</>} />
+
+## Add the preview
+
+Put the preview into an extension of your own, which works in any Tiptap editor:
+
+{/* steps */}
+1. **Create the extension.** It shows the preview below the number, or above it when there is no room:
+
+   ```ts title="note-preview.ts"
+   import { type Editor, Extension } from '@tiptap/core'
+   import { DOMSerializer } from '@tiptap/pm/model'
+   import { Plugin } from '@tiptap/pm/state'
+   import type { EditorView } from '@tiptap/pm/view'
+   import { footnoteAt } from '@tiptap-pro/extension-footnotes'
+
+   // Milliseconds to move the pointer from the number into the preview
+   const HIDE_DELAY = 200
+
+   const readDocument = (editor: Editor) => editor.state.doc
+
+   function createPreview(editor: Editor, view: EditorView) {
+     const preview = document.createElement('div')
+     const listeners = new AbortController()
+     const { signal } = listeners
+     let footnoteId = ''
+     let timer = 0
+
+     preview.className = 'note-preview'
+     preview.hidden = true
+     document.body.append(preview)
+
+     const keep = () => clearTimeout(timer)
+     const hide = () => {
+       keep()
+       preview.hidden = true
+     }
+     const hideSoon = () => {
+       keep()
+       timer = window.setTimeout(hide, HIDE_DELAY)
+     }
+
+     const showNote = () => {
+       const note = footnoteAt(readDocument(editor), footnoteId)?.node
+
+       if (!note) {
+         hide()
+         return
+       }
+
+       const serializer = DOMSerializer.fromSchema(note.type.schema)
+
+       preview.replaceChildren(serializer.serializeFragment(note.content))
+       preview.hidden = false
+     }
+
+     const onPointer = ({ target }: MouseEvent) => {
+       const number =
+         target instanceof Element ? target.closest('[data-tt-footnotes-reference]') : null
+
+       if (!number) {
+         return
+       }
+
+       keep()
+       footnoteId = number.getAttribute('data-tt-footnotes-reference') ?? ''
+       showNote()
+
+       const { left, top, bottom } = number.getBoundingClientRect()
+       const { offsetWidth, offsetHeight } = preview
+       const fitsBelow = bottom + offsetHeight < window.innerHeight
+
+       preview.style.left = `${Math.min(left, window.innerWidth - offsetWidth)}px`
+       preview.style.top = `${fitsBelow ? bottom : top - offsetHeight}px`
+     }
+
+     const onKey = ({ key }: KeyboardEvent) => {
+       if (key === 'Escape') {
+         hide()
+       }
+     }
+
+     // A long note scrolls inside the preview
+     const onScroll = ({ target }: Event) => {
+       if (target !== preview) {
+         hide()
+       }
+     }
+
+     view.dom.addEventListener('mouseover', onPointer, { signal })
+     view.dom.addEventListener('mouseout', hideSoon, { signal })
+     view.dom.addEventListener('mousedown', hide, { signal })
+     preview.addEventListener('mouseenter', keep, { signal })
+     preview.addEventListener('mouseleave', hideSoon, { signal })
+     document.addEventListener('keydown', onKey, { signal })
+     document.addEventListener('scroll', onScroll, { capture: true, signal })
+
+     return {
+       // The note can change or be deleted while the preview is open
+       update: () => {
+         if (!preview.hidden) {
+           showNote()
+         }
+       },
+       destroy: () => {
+         listeners.abort()
+         keep()
+         preview.remove()
+       },
+     }
+   }
+
+   export const NotePreview = Extension.create({
+     name: 'notePreview',
+
+     addProseMirrorPlugins() {
+       return [new Plugin({ view: view => createPreview(this.editor, view) })]
+     },
+   })
+   ```
+
+2. **Add the styles.** The preview needs `position: fixed` to appear next to the number:
+
+   ```css title="note-preview.css"
+   .note-preview {
+     position: fixed;
+     z-index: 10;
+     max-width: 20rem;
+     max-height: 50vh;
+     overflow: auto;
+     padding: 0.5rem 0.75rem;
+     border: 1px solid #ccc;
+     border-radius: 0.5rem;
+     background: white;
+     color: #222;
+     font-size: 0.875rem;
+   }
+
+   .note-preview p {
+     margin: 0;
+   }
+   ```
+
+3. **Add the extension to your [editor](/docs/footnotes/install#first-editor).** This is the same in React:
+
+   ```ts
+   import { Footnotes } from '@tiptap-pro/extension-footnotes'
+   import StarterKit from '@tiptap/starter-kit'
+
+   import { NotePreview } from './note-preview'
+
+   const extensions = [
+     StarterKit,
+     Footnotes.configure({ defaultPlacement: 'footnote' }),
+     NotePreview,
+   ]
+   ```
+
+The user can move the pointer into the preview to click a link or scroll a long note. The preview closes when the user presses Escape, clicks the number, or scrolls the page.
+
+## With Pages
+
+When you use [Pages](/docs/pages/extension-behavior/footnotes), Pages can continue a long note on the next page. The preview then shows only the first part of the note. To show the whole note, replace `readDocument` in `note-preview.ts`:
+
+```ts
+const readDocument = (editor: Editor) =>
+  editor.storage.pagination.engine?.getSourceState().doc ?? editor.state.doc
+```
+
+## Without a mouse
+
+The preview opens only when the user moves a mouse pointer onto a number. For touch screens and people who use the keyboard, add buttons that [go to the note and back](/docs/footnotes/notes/navigation#toolbar).
+
+## Edit the note
+
+To let the user change the note without going to it, [open it in a popover](/docs/footnotes/guides/edit-in-popover).
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-footnotes/docs/guides/hover-preview.md. Change it there: the next sync overwrites edits made here. */}

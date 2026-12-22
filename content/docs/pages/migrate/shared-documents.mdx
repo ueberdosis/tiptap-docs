@@ -1,0 +1,250 @@
+---
+title: Migrate shared documents
+description: Migrate documents from Pages v1 that your users edit together, on Tiptap Cloud or your own Hocuspocus server.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Migrate shared documents | Tiptap Pages Docs
+  description: Migrate documents from Pages v1 that your users edit together, on Tiptap Cloud or your own Hocuspocus server.
+  category: Pages
+---
+
+<Intro>
+Convert the documents your users edit together so that Pages can open them. A script does this on Tiptap Cloud. A Hocuspocus server can do it when a document is opened.
+</Intro>
+
+## Before the run
+
+These steps prevent lost content:
+
+{/* steps */}
+1. **Close the old editor for everyone**, also in tabs that are still open, and keep it closed. When the old editor opens a migrated document, it deletes parts of it.
+2. **Make a backup.** The script for Tiptap Cloud saves one of each document. For Hocuspocus, back up your database.
+3. **List every extension of your editor** where the examples have `ConvertKit` and `Footnotes`. If your editor uses `StarterKit`, list it instead of `ConvertKit`, with your table extensions. When an extension such as TextAlign is missing, the migration deletes its formatting without an error.
+4. **Collect the headers, footers and notes that are not in the shared document.** You pass them as [`legacy`](#headers-and-notes-outside-the-shared-document), or they are lost.
+
+## During the run
+
+Until every document is migrated:
+
+- **Run one migration at a time, and never in the browser.** If two migrations run at the same moment, they write the headers, notes, and some paragraphs of a document twice.
+- **On Tiptap Cloud, do not release the new editor.** When the new editor opens a document that is not migrated yet, it deletes its endnotes.
+
+## Headers and notes outside the shared document
+
+When you passed a header or footer to your old editor as an option, the shared document does not contain it. The shared document contains what your users wrote only if you added the Collaboration extension to `headerFooterExtensions`, and to the `extensions` of `footnotes` and `endnotes`.
+
+Pass everything else as `legacy`, with the [fields for saved documents](/docs/pages/migrate/documents#headers-notes-and-page-size). Also pass `pageFormat` and renamed `placeholders`. When the shared document has its own value, the migration uses that value, also when a user left the header empty.
+
+For a header in HTML, also pass [`parseHTML`](/docs/pages/migrate/documents#convert-a-document).
+
+The migration uses `legacy` only for a shared document that contains something from Pages v1: a page break, a note, a header or footer that is switched on and has content, or a page format. The values from `legacy` then fill in what the shared document does not contain. The migration leaves any other document as it is, returns `notLegacy`, and adds nothing from `legacy`.
+
+### Documents with the result `notLegacy`
+
+When your app saved a header, footer or page size for a document with the result `notLegacy`, convert that document yourself. This function reads the shared document, runs [`migrateDocument()`](/docs/pages/migrate/documents#convert-a-document) from the guide for saved documents, and writes the result back. `migrateFromPages()` in that function uses `legacy` for every document:
+
+```ts
+import { initProseMirrorDoc, updateYFragment } from '@tiptap/y-tiptap'
+import type { LegacyPagesData } from '@tiptap-pro/extension-pagination-migration'
+import type { Doc } from 'yjs'
+import { migrateDocument, schema } from './migrateDocument.js'
+
+// Pass the field of your Collaboration extension, if you changed it
+export function addLegacyValues(document: Doc, legacy: LegacyPagesData, field = 'default') {
+  const fragment = document.getXmlFragment(field)
+  const { doc, meta } = initProseMirrorDoc(fragment, schema)
+  const migrated = schema.nodeFromJSON(migrateDocument(doc.toJSON(), legacy))
+
+  updateYFragment(document, fragment, migrated, meta)
+}
+```
+
+Call it once for each of these documents, after the backup and before you release the new editor. Nothing records this run, so do not call it twice for one document. [On a server](/docs/pages/guides/on-a-server#change-a-shared-document) shows how to load a shared document.
+
+## On Tiptap Cloud
+
+Install the packages for the script:
+
+```bash
+npm install @tiptap-pro/extension-pagination @tiptap-pro/extension-pagination-migration @tiptap-pro/extension-footnotes @tiptap-pro/extension-number-formats @tiptap-pro/extension-convert-kit @tiptap/core @tiptap/pm @tiptap/y-tiptap yjs
+```
+
+Replace `YOUR_APP_ID` with the ID of your Tiptap Cloud app, and set the environment variable `TIPTAP_TOKEN` to a token for the [REST API](/docs/collaboration/documents/rest-api):
+
+```ts title="migrate.mts"
+import { mkdir, writeFile } from 'node:fs/promises'
+
+import { ConvertKit } from '@tiptap-pro/extension-convert-kit'
+import { Footnotes } from '@tiptap-pro/extension-footnotes'
+import { createSourceSchema } from '@tiptap-pro/extension-pagination'
+import { migratePagesSharedDocument } from '@tiptap-pro/extension-pagination-migration/collaboration'
+import * as Y from 'yjs'
+
+const write = process.argv.includes('--write')
+const api = 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents'
+const backups = `backup-${Date.now()}`
+
+// The extensions of your new editor
+const schema = createSourceSchema([ConvertKit.configure({ pageBreak: false }), Footnotes])
+
+async function request(url: string, options: RequestInit = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: { Authorization: `Bearer ${process.env.TIPTAP_TOKEN}` },
+  })
+
+  if (!response.ok) {
+    throw new Error(`${response.status} ${await response.text()}`)
+  }
+
+  return response
+}
+
+async function listNames() {
+  const names: string[] = []
+
+  while (true) {
+    const response = await request(`${api}?take=100&skip=${names.length}`)
+    const page: { name: string }[] = await response.json()
+
+    if (page.length === 0) {
+      return names
+    }
+
+    names.push(...page.map(({ name }) => name))
+  }
+}
+
+async function migrate(name: string) {
+  const id = encodeURIComponent(name)
+  const stored = await (await request(`${api}/${id}?format=yjs`)).arrayBuffer()
+  // 'wx' stops here if the names of two documents differ only in case, such as on a Mac
+  await writeFile(`${backups}/${id}.yjs`, new Uint8Array(stored), { flag: 'wx', mode: 0o600 })
+
+  const document = new Y.Doc()
+  Y.applyUpdate(document, new Uint8Array(stored))
+  const before = Y.encodeStateVector(document)
+
+  const result = migratePagesSharedDocument({
+    document,
+    schema,
+    // What is not in the shared document
+    legacy: { header: 'Lease agreement', footer: 'Page {page} of {total}' },
+  })
+
+  if (write && result === 'migrated') {
+    const changes = new Uint8Array(Y.encodeStateAsUpdate(document, before))
+    await request(`${api}/${id}`, { method: 'PATCH', body: changes })
+  }
+
+  return result
+}
+
+await mkdir(backups, { mode: 0o700 })
+
+for (const name of await listNames()) {
+  try {
+    console.log(name, await migrate(name))
+  } catch (error) {
+    console.error(name, 'not migrated:', error)
+  }
+}
+```
+
+If each document had its own header or notes outside the shared document, look them up by `name` in `migrate()`. If you had set a `field` in the Collaboration extension, pass the same `field` to `migratePagesSharedDocument()`.
+
+Run the script without `--write` first, so that it only saves the backups. One way to run TypeScript is `tsx`:
+
+```bash
+npx tsx migrate.mts
+```
+
+Fix each document that is `not migrated`. `Unknown node type` or `There is no mark type` means that an extension is missing. Then migrate the documents:
+
+```bash
+npx tsx migrate.mts --write
+```
+
+## On a Hocuspocus server
+
+Hocuspocus 4 can migrate each document when it is opened for the first time. Install the same packages on your server and add `hocuspocusPagesMigration()`:
+
+```ts
+import { Database } from '@hocuspocus/extension-database'
+import { Server } from '@hocuspocus/server'
+import { ConvertKit } from '@tiptap-pro/extension-convert-kit'
+import { Footnotes } from '@tiptap-pro/extension-footnotes'
+import { createSourceSchema } from '@tiptap-pro/extension-pagination'
+import { hocuspocusPagesMigration } from '@tiptap-pro/extension-pagination-migration/collaboration'
+
+import { loadDocument, storeDocument } from './database'
+
+const server = new Server({
+  extensions: [
+    new Database({
+      fetch: ({ documentName }) => loadDocument(documentName),
+      store: ({ documentName, state }) => storeDocument(documentName, state),
+    }),
+    hocuspocusPagesMigration({
+      // The extensions of your new editor
+      schema: createSourceSchema([ConvertKit.configure({ pageBreak: false }), Footnotes]),
+      legacy: { header: 'Lease agreement', footer: 'Page {page} of {total}' },
+    }),
+  ],
+})
+
+server.listen()
+```
+
+Start this server together with the new editor. If the migration of a document fails, the server does not open the document and leaves it unchanged.
+
+Use a script over your database instead, with `migratePagesSharedDocument()` as for Tiptap Cloud, in these cases:
+
+- Each document had its own header or notes outside the shared document.
+- Several servers share documents, such as through Redis, and could migrate one at the same moment.
+- You want to make sure that content is never doubled. This can happen when the server crashes in the first seconds after a document was opened.
+
+## Check the result
+
+After the run, go through these steps:
+
+1. On Tiptap Cloud, run the script again without `--write`. It prints one of these for each document:
+
+   | Result            | Meaning                                                                                                                                                                                                                               |
+   | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `alreadyMigrated` | A run converted the document before. The script does not check it again                                                                                                                                                               |
+   | `notLegacy`       | The document contains nothing from Pages v1. The migration leaves it as it is, without the values from `legacy`. [Convert it yourself](#documents-with-the-result-notlegacy) when your app saved a header, footer or page size for it |
+   | `migrated`        | The script did not save the changes, so run the script with `--write` again                                                                                                                                                           |
+
+2. Open a few documents in the new editor. Compare their headers, notes, formatting and page breaks with the old ones. If a document contains a header, a note, or a paragraph twice, [restore the document](#go-back) and migrate it again.
+
+Do not restore a version from before the migration in the version history. The script does not migrate it again, and the new editor deletes parts of it.
+
+## Go back
+
+To restore a document from Tiptap Cloud, close it for everyone, delete it, and create it again from the backup. In a copy of the script, replace everything from `await mkdir(backups, { mode: 0o700 })` on with this code. Pass the name of the document and the folder of a backup from before the migration:
+
+```ts
+import { readFile } from 'node:fs/promises'
+
+async function restore(name: string, folder: string) {
+  const id = encodeURIComponent(name)
+  const body = new Uint8Array(await readFile(`${folder}/${id}.yjs`))
+
+  // A document that an earlier try already deleted answers 404
+  await request(`${api}/${id}`, { method: 'DELETE' }).catch((error: Error) => {
+    if (!error.message.startsWith('404')) {
+      throw error
+    }
+  })
+  await request(`${api}/${id}`, { method: 'POST', body })
+}
+
+await restore('lease-2026-014', 'backup-1797452660853')
+```
+
+The restore removes all edits that users made after the backup, and the saved versions of the document. On a Hocuspocus server, stop the server and restore your database. Only the old editor can open the restored documents.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/migrate/shared-documents.md. Change it there: the next sync overwrites edits made here. */}

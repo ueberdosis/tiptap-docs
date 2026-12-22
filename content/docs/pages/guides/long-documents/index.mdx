@@ -1,0 +1,148 @@
+---
+title: Long documents
+description: Let find and screen readers reach all pages of a long document, wait for the final page count and open it without pages that move.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Long documents | Tiptap Pages Docs
+  description: Let find and screen readers reach all pages of a long document, wait for the final page count and open it without pages that move.
+  category: Pages
+---
+
+<Intro>
+Open documents of a hundred pages and more without extra setup. To stay fast, Pages draws only the pages near the user. Pages shows the other pages as blank paper of the right size until the user scrolls to them.
+</Intro>
+
+<HeaderDemo viewer view="preview" isPro frameworks="React" path="/Extensions/PaginationLongDocument" caption={<>To see it, scroll fast through this book and watch the blank pages fill.</>} />
+
+You still save the whole document, and `window.print()` in the browser prints every page. See [Printing](/docs/pages/layout/printing-and-pdf) for more.
+
+## Find and screen readers
+
+The browser's find and screen readers only find text on the pages that Pages draws. To let them find all text, draw every page:
+
+```ts
+Pagination.configure({
+  setup: pageSetup('A4'),
+  virtualization: false,
+})
+```
+
+In a very long document, the editor can then respond slower to typing, most of all on a slow computer.
+
+To keep the document fast, build your own search instead. Look for the text in `engine.getSourceState().doc`, which contains the whole document without pages. Then select the match by its positions in that document, and Pages draws its page and scrolls there:
+
+```ts
+const { engine } = editor.storage.pagination
+
+engine?.revealSourcePosition(match.from, match.to)
+// The editor has the focus now, so the next key would replace the match
+searchField.focus({ preventScroll: true })
+```
+
+`searchField` is the input of your search, and `match` contains the positions that your search found. The browser hides the selection while the input has the focus. To show the match, add the `Selection` extension from `@tiptap/extensions` and style the class `.selection`.
+
+## Final page count
+
+When a long document opens, Pages first estimates the height of the text and then measures it, so the page count can change. After the user pastes several hundred pages, this can take several seconds, and longer on a slow computer. To show only a measured count, check `measurementPending`:
+
+```ts
+import type { Editor } from '@tiptap/core'
+
+function showPageCount(editor: Editor) {
+  const { engine } = editor.storage.pagination
+  const counter = document.querySelector('#page-count')
+
+  if (!engine || !counter) {
+    return
+  }
+
+  const { measurementPending } = engine.getDiagnostics()
+
+  counter.textContent = measurementPending ? 'Counting pages' : `Pages: ${engine.getPageCount()}`
+}
+```
+
+Pass the function as `onChange` to `createPaginationEditor()`, or to `usePaginationEditor()` in React. It runs again after each change. After an edit, Pages can take about half a second to update the count.
+
+To wait for the final count once, for example before you save it with your own `saveReport()`, use `whenMeasured()`. It returns `false` when the editor was closed in the meantime:
+
+```ts
+const { engine } = editor.storage.pagination
+
+if (engine && (await engine.whenMeasured())) {
+  saveReport({ pages: engine.getPageCount() })
+}
+```
+
+Load your web fonts before you create the editor. When a font loads later, call `engine.refresh()`, because Pages does not measure the text again by itself.
+
+## Open without moving pages
+
+To open a document on its final pages, or close to them, save its measurements, called the layout hint, and load them the next time. This store saves one hint per document in the browser:
+
+```ts
+import type { LayoutHintStore } from '@tiptap-pro/extension-pagination'
+
+function createLayoutHintStore(documentId: string): LayoutHintStore {
+  const storageKey = `layout-hint:${documentId}`
+
+  return {
+    async load() {
+      const stored = localStorage.getItem(storageKey)
+
+      return stored ? JSON.parse(stored) : null
+    },
+    save(key, hint) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(hint))
+      } catch {
+        // The storage is full, so the document opens on estimates next time
+      }
+    },
+  }
+}
+```
+
+Pass it to `Pagination`, with your app's ID of the document:
+
+```ts
+Pagination.configure({
+  setup: pageSetup('A4'),
+  layoutHint: createLayoutHintStore('contract-42'),
+})
+```
+
+When the document, its page setup or the font has changed since the hint was saved, Pages ignores the hint and opens on estimates.
+
+For a 145-page book, the hint takes about 400 KB, and `localStorage` can store about 5 MB. For many long documents, use IndexedDB instead.
+
+## Thumbnails and overlays
+
+When your code copies a page or draws over its text, it finds text only on the pages that Pages draws. `getDrawnPageIndices()` returns them, counted from 0. Pass this function as `onChange`, which also runs when Pages draws other pages after the user scrolls:
+
+```ts
+import type { Editor } from '@tiptap/core'
+
+function updateDrawnPages(editor: Editor) {
+  const { engine } = editor.storage.pagination
+
+  // Text can still move to another page while Pages measures
+  if (!engine || engine.getDiagnostics().measurementPending) {
+    return
+  }
+
+  const pages = editor.view.dom.querySelectorAll<HTMLElement>('.tiptap-pagination-page')
+
+  engine.getDrawnPageIndices().forEach(index => {
+    updateThumbnail(index, pages[index])
+  })
+}
+```
+
+Write `updateThumbnail()` yourself, for example to show a copy from `page.cloneNode(true)`. The copy has the full size of the page and no paper color, so scale it and give it a background in your CSS.
+
+Show only the page number where there is no copy yet. Delete all copies in `onUpdate`, because an edit can move the text of every page after it.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/guides/long-documents/README.md. Change it there: the next sync overwrites edits made here. */}

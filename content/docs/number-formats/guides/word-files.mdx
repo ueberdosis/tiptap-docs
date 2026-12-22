@@ -1,0 +1,154 @@
+---
+title: Number formats in Word files
+description: See which page and note numbers a Word file keeps, and translate number formats and list levels in your own DOCX converter.
+keywords:
+  - DOCX
+  - OOXML
+  - numFmt
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Number formats in Word files | Tiptap Number Formats Docs
+  description: See which page and note numbers a Word file keeps, and translate number formats and list levels in your own DOCX converter.
+  category: Number formats
+---
+
+<Intro>
+See which page and note numbers look the same after an export to Word or an import, and translate number formats in a converter of your own.
+</Intro>
+
+## What a Word file keeps
+
+Tiptap opens and exports Word files with Conversion v3, which is coming soon. The guide on [Word documents](/docs/pages/guides/word) in Pages shows the setup.
+
+| Numbers                                                    | After an export                                                            | After an import                                                             |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Pages, footnotes, and endnotes                             | The same, except for the [formats Word does not have](#formats-word-lacks) | The same, if the format is [built in](/docs/number-formats/api-reference/built-in-formats) |
+| Pages and notes in [your own format](/docs/number-formats/formats/define) | 1, 2, 3                                                                    | Your formats are not in the file                                            |
+
+<Callout title="The export does not write your own formats to the Word file." type="warning">
+Save the document as JSON too. When you import the exported file, the import cannot restore your formats, because the file does not contain them.
+</Callout>
+
+If you need a sign in front of page numbers, such as § 1, type it into the header or footer and use a built-in format for the number.
+
+## Formats Word lacks
+
+Word has no name for these formats, so the export writes them as 1, 2, 3:
+
+- Greek letters: `lowerGreek`, `upperGreek`
+- Digits and numerals: `arabicIndic`, `persian`, `bengali`, `armenian`, `cjkDecimal`
+- Japanese letters: `hiragana`, `katakana`
+
+## One format in your own converter
+
+If you write your own converter, [Pages translates the sections](/docs/pages/guides/own-docx-converter) with their page and note numbers. Pages does not translate the formats that the document stores, so translate those yourself. Here, `doc` is the loaded document, and `invoice` is a format that the document stores for 001, 002, 003:
+
+```ts
+import {
+  fromOoxmlNumberFormat,
+  numberFormatContextOf,
+  toOoxmlNumberFormat,
+} from '@tiptap-pro/extension-number-formats'
+
+const context = numberFormatContextOf(doc)
+
+toOoxmlNumberFormat('lowerAlpha', context) // { val: 'lowerLetter' }
+toOoxmlNumberFormat('invoice', context) // { val: 'custom', format: '001, 002, 003, ...' }
+
+fromOoxmlNumberFormat('lowerLetter') // { format: 'lowerAlpha' }
+fromOoxmlNumberFormat('custom', '001, 002, 003, ...') // { definition: { system: 'numeric', … } }
+```
+
+`toOoxmlNumberFormat` writes other formats of your own as their `fallback`, or as 1, 2, 3 if they have none. When you read a format that has no counterpart here, `fromOoxmlNumberFormat` returns `null`. `fromOoxmlListLevel` then stores Word's name as the `numberFormat` of the level.
+
+## Lists in your own converter
+
+Word describes a list as nine levels, each a `w:lvl` in `w:abstractNum`. To write them, pass the levels of the outermost list:
+
+```ts
+import {
+  listLevelsOf,
+  numberFormatContextOf,
+  toOoxmlListLevels,
+} from '@tiptap-pro/extension-number-formats'
+import type { OoxmlListLevel } from '@tiptap-pro/extension-number-formats'
+import type { Node } from '@tiptap/pm/model'
+import { defaultLevels } from './extensions.js'
+
+export function toWordLevels(doc: Node, list: Node): OoxmlListLevel[] {
+  const [first, ...others] = listLevelsOf(list.attrs.listLevels) ?? defaultLevels
+  const { numberFormat, numberTemplate, start } = list.attrs
+
+  // What the list sets for itself wins over its level
+  const own = {
+    ...first,
+    ...(numberFormat && { format: numberFormat }),
+    ...(numberTemplate && { template: numberTemplate }),
+    ...(start !== 1 && { start }),
+  }
+
+  return toOoxmlListLevels([own, ...others], numberFormatContextOf(doc))
+}
+```
+
+The file `extensions.ts` exports the [default levels of your lists](/docs/number-formats/guides/on-a-server). If a list inside another one sets its own `numberFormat`, `numberTemplate`, or `start`, translate these attributes with `toOoxmlListLevel()`.
+
+To read a list, turn its levels into the `listLevels` attribute. The `schema` is the one from [Number formats on a server](/docs/number-formats/guides/on-a-server#write-a-number):
+
+```ts
+import {
+  fromOoxmlListLevels,
+  setNumberFormatTransaction,
+} from '@tiptap-pro/extension-number-formats'
+import type { OoxmlListLevel } from '@tiptap-pro/extension-number-formats'
+import type { JSONContent } from '@tiptap/core'
+import { EditorState } from '@tiptap/pm/state'
+import { schema } from './numbers.js'
+
+export function toDocument(levels: OoxmlListLevel[], items: JSONContent[]): JSONContent {
+  const read = fromOoxmlListLevels(levels, 'word-1')
+
+  const doc = schema.nodeFromJSON({
+    type: 'doc',
+    content: [{ type: 'orderedList', attrs: { listLevels: read.levels }, content: items }],
+  })
+  const { tr } = EditorState.create({ doc })
+
+  // Store the formats Word calls custom, such as 001, 002, 003
+  for (const [name, definition] of Object.entries(read.definitions)) {
+    setNumberFormatTransaction(tr, name, definition)
+  }
+
+  return tr.doc.toJSON()
+}
+
+const lease = toDocument(
+  [
+    { numFmt: 'decimal', lvlText: '%1.' },
+    { numFmt: 'lowerLetter', lvlText: '(%2)' },
+  ],
+  [
+    {
+      type: 'listItem',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rent' }] }],
+    },
+  ],
+)
+```
+
+`fromOoxmlListLevels` turns the Word text `(%2)` into the template `({2})`. Give each list of the file a different prefix in place of `word-1`. Otherwise, the formats of one list replace the formats of another list with the same names.
+
+Each level has these fields:
+
+| Field          | In Word                   |
+| -------------- | ------------------------- |
+| `numFmt`       | `w:val` of `w:numFmt`     |
+| `customFormat` | `w:format` of `w:numFmt`  |
+| `lvlText`      | `w:val` of `w:lvlText`    |
+| `start`        | `w:val` of `w:start`      |
+| `isLgl`        | `w:isLgl`                 |
+| `lvlRestart`   | `w:val` of `w:lvlRestart` |
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-number-formats/docs/guides/word-files.md. Change it there: the next sync overwrites edits made here. */}

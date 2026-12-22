@@ -1,0 +1,152 @@
+---
+title: Store formats in the document
+description: Save number formats and the language of numbers in a Tiptap document, also in one that several people edit.
+keywords:
+  - setNumberFormat
+  - setNumberLanguage
+  - custom format
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Store formats in the document | Tiptap Number Formats Docs
+  description: Save number formats and the language of numbers in a Tiptap document, also in one that several people edit.
+  category: Number formats
+---
+
+<Intro>
+Save a number format or the language of the numbers inside a document, so that each app that opens it writes the same numbers. Use this for formats your users add. When only your own code uses a format, it is enough to [define it there](/docs/number-formats/formats/define).
+</Intro>
+
+<HeaderDemo viewer view="preview" isPro frameworks="React" path="/Extensions/NumberFormatsStore" caption={<>Store the format and change the language, then compare the numbers in both editors.</>} />
+
+## Add the extension
+
+Add `NumberFormats` to your editor. When you store the first format or language, the extension adds a hidden block, the `numberFormats` node, after the text. StarterKit then adds an empty line after it:
+
+```ts
+import StarterKit from '@tiptap/starter-kit'
+import { NumberFormats } from '@tiptap-pro/extension-number-formats'
+
+const extensions = [StarterKit, NumberFormats]
+```
+
+<Callout title="Add the extension everywhere first." type="warning">
+When an app without `NumberFormats` opens the stored JSON, it shows an empty document, and when it saves that document, it overwrites the text. When it opens stored HTML, it shows the text but drops the formats, so its next save no longer contains them. Release the extension in each app and on each server that opens your documents before you store the first format. If people edit a document together, also [protect the formats during the update](#protect-the-formats-during-an-update).
+</Callout>
+
+## Store a format
+
+Give the format a name and a [definition](/docs/number-formats/api-reference/definitions):
+
+```ts
+editor.commands.setNumberFormat('clause', {
+  system: 'numeric',
+  symbols: [...'0123456789'],
+  prefix: '§ ',
+})
+```
+
+This command does not change any numbers yet. When you [use the name](/docs/number-formats/formats/define#use-the-format) `'clause'` in a list, for page numbers, or for notes, they show § 1, § 2, § 3. When the document stores a format with the same name as a format in your code, the editor uses the stored format.
+
+When the name is already stored, the command replaces its definition. When users create formats, give each one a new name, such as `` `user-${crypto.randomUUID()}` ``.
+
+## Set the language
+
+For numbers in words, such as "vier" instead of "four", store a language tag:
+
+```ts
+editor.commands.setNumberLanguage('de')
+```
+
+To go back to English, pass `null`. German and English are built in, and you can [add other languages](/docs/number-formats/formats/language).
+
+## Write text with the stored formats
+
+To use the formats and the language in text from your code, pass them to `formatNumber()`:
+
+```ts
+import { formatNumber, numberFormatContextOf } from '@tiptap-pro/extension-number-formats'
+
+const label = formatNumber(4, 'clause', numberFormatContextOf(editor.state.doc)) // '§ 4'
+```
+
+## Remove a format
+
+Before you remove a format, give the lists that use it another format. Otherwise, these lists show a placeholder such as `{1}`, unless your code defines the same name. Page numbers and notes that use the format show 1, 2, 3 again. Then remove the format:
+
+```ts
+editor.commands.setNumberFormat('clause', null)
+```
+
+## Save and replace content
+
+`getJSON()` and `getHTML()` return the hidden block too. If you clean the HTML, keep these attributes on its `div` elements:
+
+- `data-tt-number-formats`
+- `data-tt-language`
+- `data-tt-number-format-name`
+- `data-tt-number-format-definition`
+
+When the user deletes or replaces text, even all of it, the document still contains the stored formats. The editor removes them only when your code loads other content with `setContent()` or empties the editor with `clearContent()`. Undo restores them.
+
+## Shared documents
+
+With [Collaboration](/docs/editor/extensions/functionality/collaboration), everyone who edits the document receives the stored formats. When two people store a format at the same time, the document stores both. If both use the same name, the editor uses one of the two, the same one for everyone.
+
+Even with [`yUndoOptions`](#undo-only-your-own-format) or Pages, an edit can delete stored values in three cases. When that happens, store the values again:
+
+- **Nothing stored is left.** This happens when someone removes or undoes the last format or language, so that no format and no language remain, or when your code loads other content. If someone else stores a format at the same moment, or offline, that format is deleted for everyone, and the person who stored it has to store it again.
+- **Undoing the first format.** When someone stored the first format and undoes it, and no other format is left, the undo also deletes a language that someone else set since.
+- **One edit deletes on both sides of the hidden block.** This happens when someone deletes, in one step, several blocks in front of the hidden block together with text after it. If someone else stores a format at the same moment, that format is deleted for everyone.
+
+### Undo only your own format
+
+With Pages, skip this section, because Pages does it for you.
+
+When the person who stored the first format undoes it, the undo would also delete the formats that others stored since. To prevent that, add `yUndoOptions` to the Collaboration extension:
+
+```ts
+Collaboration.configure({
+  document: provider.document,
+  yUndoOptions: {
+    // 'paragraph' is the default, so keep it
+    protectedNodes: new Set(['paragraph', 'numberFormats']),
+  },
+})
+```
+
+If someone else changed your format in the meantime, undo removes the whole format, including their change. Redo restores the format with their change.
+
+### Protect the formats during an update
+
+A tab that stayed open still runs the old version of your app. If that version does not have `NumberFormats`, the tab deletes the stored formats for everyone. So release the change in steps.
+
+1. Update `@tiptap/y-tiptap` to 3.3.1 or newer. Release your app with `onInvalidContent` and without `NumberFormats`. Tabs that were opened before this step are not protected.
+2. Once all users have reloaded the page, add `NumberFormats` in each app and on each server. Keep `onInvalidContent`.
+3. Release the button that stores a format.
+
+With Pages, follow the same steps, but set `onInvalidContent` on `createSourceCollaboration()`, as [Protect open tabs during an update](/docs/pages/guides/collaboration#protect-open-tabs-during-an-update) shows.
+
+`onInvalidContent` is an option of the Collaboration extension. When the document contains stored formats, or someone stores one later, a tab without `NumberFormats` becomes read-only, and your function asks the user to reload:
+
+```ts
+Collaboration.configure({
+  document: provider.document,
+  ySyncOptions: {
+    onInvalidContent: () => {
+      document.querySelector('#reload-message')?.removeAttribute('hidden')
+    },
+  },
+})
+```
+
+The message is in your HTML:
+
+```html
+<p id="reload-message" role="alert" hidden>Reload the page to keep editing.</p>
+```
+
+Collaboration also calls the function for other content that the old version of your app does not support, such as nodes from another new extension.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-number-formats/docs/formats/store.md. Change it there: the next sync overwrites edits made here. */}

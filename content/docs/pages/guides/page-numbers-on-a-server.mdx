@@ -1,0 +1,132 @@
+---
+title: Page numbers on a server
+description: Find out on a server which page a heading is on and how many pages a document has, without a browser.
+keywords:
+  - page count
+  - paginate
+  - table of contents
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Page numbers on a server | Tiptap Pages Docs
+  description: Find out on a server which page a heading is on and how many pages a document has, without a browser.
+  category: Pages
+---
+
+<Intro>
+Find out on a server how many pages a document has, or which page a heading is on. A server cannot measure the height of the text, so you pass the heights, and the result is only as exact as your heights.
+</Intro>
+
+## Do you need this
+
+You do not need this page for page numbers in a [header or footer](/docs/pages/layout/page-numbers) or for [printing](/docs/pages/layout/printing-and-pdf), because the editor calculates them.
+
+If the numbers must match the editor exactly, [read them in the browser](/docs/pages/positions-and-events/reading) and store them with the document, or open your app in headless Chromium. For an estimate, use `paginate()` as in the next section.
+
+## Page of each heading
+
+This example estimates the lines from the number of characters and lists the headings with their pages. It uses `extensions` and `setup` from the [file you share with the browser](/docs/pages/guides/on-a-server):
+
+```ts
+import { createSourceSchema, pageAt, paginate } from '@tiptap-pro/extension-pagination'
+import type { PageMeasurement } from '@tiptap-pro/extension-pagination'
+import type { JSONContent } from '@tiptap/core'
+import type { Node } from '@tiptap/pm/model'
+import { extensions, setup } from './extensions.js'
+
+// Pixels, for 16px text. Replace them with the values of your CSS.
+const CHARACTER_WIDTH = 7.5
+const LINE_HEIGHT = 24
+const SPACE_BELOW = 16
+
+// Where each line starts, as an offset in the block
+function lineStarts(block: Node, contentWidth: number): number[] {
+  const charactersPerLine = Math.max(1, Math.floor(contentWidth / CHARACTER_WIDTH))
+  const starts: number[] = []
+
+  function addLines(textblock: Node, start: number) {
+    const lineCount = Math.max(1, Math.ceil(textblock.content.size / charactersPerLine))
+
+    for (let line = 0; line < lineCount; line += 1) {
+      starts.push(start + line * charactersPerLine)
+    }
+  }
+
+  if (block.isTextblock) {
+    addLines(block, 0)
+  }
+
+  block.descendants((node, position) => {
+    if (node.isTextblock) {
+      addLines(node, position + 1)
+    }
+  })
+
+  return starts
+}
+
+const measure: PageMeasurement = {
+  blockHeight(block, _blockIndex, contentWidth) {
+    // It holds the headers and takes no space in the text
+    if (block.type.name === 'sectionBreak') {
+      return 0
+    }
+
+    return lineStarts(block, contentWidth).length * LINE_HEIGHT + SPACE_BELOW
+  },
+  blockLines(block, blockIndex, contentWidth) {
+    if (block.type.name === 'sectionBreak') {
+      return null
+    }
+
+    const [, ...laterLines] = lineStarts(block, contentWidth)
+
+    return {
+      totalHeight: measure.blockHeight(block, blockIndex, contentWidth),
+      breaks: laterLines.map((offset, index) => ({
+        offset,
+        heightBefore: (index + 1) * LINE_HEIGHT,
+      })),
+    }
+  },
+}
+
+export function headingsWithPages(stored: JSONContent) {
+  const doc = createSourceSchema(extensions).nodeFromJSON(stored)
+  const { pages } = paginate({ sourceDoc: doc, extensions, setup, measure })
+  const headings: { text: string; page: string | undefined }[] = []
+
+  doc.descendants((node, position) => {
+    if (node.type.name === 'heading') {
+      // Behind the start of the heading, which can still count as the page before
+      headings.push({ text: node.textContent, page: pageAt(pages, position + 1)?.pageLabel })
+    }
+
+    // Skip headings in headers and footers
+    return node.type.name !== 'sectionBreak'
+  })
+
+  return { pageCount: pages.length, headings }
+}
+```
+
+In our tests with paragraphs and lists, on up to 39 pages, each heading was at most one page off when the three values matched the CSS. The example measures tables too high, because it counts the lines of each cell one after another.
+
+Pass `setup` as here, because `paginate()` does not read it from `Pagination`.
+
+## What to measure
+
+To get closer to the editor, replace the estimates with real measurements and add the functions the example leaves out:
+
+| Function or field | What it returns                                                                            | Without it                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blockHeight`     | The height of a top-level block and the space below it                                     | Required                                                                                                                                                 |
+| `blockLines`      | Where each line starts, so that a block can split                                          | `paginate()` moves a block to the next page whole, a longer block overflows the page, and `paginate()` ignores a page break in the middle of a paragraph |
+| `blockMargins`    | The space above and below a block. The space below is the same that `blockHeight` includes | `paginate()` adds no space above a block                                                                                                                 |
+| `bandHeight`      | The height of a header or footer                                                           | `paginate()` assumes that each fits into the page margin                                                                                                 |
+| `notes`           | The height of footnotes                                                                    | `paginate()` reserves no space for footnotes on the page that refers to them                                                                             |
+
+All heights are in pixels.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/guides/page-numbers-on-a-server.md. Change it there: the next sync overwrites edits made here. */}

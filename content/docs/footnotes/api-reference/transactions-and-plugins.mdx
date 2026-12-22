@@ -1,0 +1,203 @@
+---
+title: Transactions and plugins
+description: Change notes in a transaction of your own, or build an editor from single nodes and plugins of Footnotes.
+keywords:
+  - ProseMirror
+  - insertFootnoteTransaction
+  - footnotesRepairPlugin
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Transactions and plugins | Tiptap Footnotes Docs
+  description: Change notes in a transaction of your own, or build an editor from single nodes and plugins of Footnotes.
+  category: Footnotes
+---
+
+<Intro>
+Change notes in a ProseMirror transaction of your own, or use single parts of Footnotes without the extension. If your editor has the `Footnotes` extension, its [commands](/docs/footnotes/api-reference/commands) are enough for most apps, and you can skip this page.
+</Intro>
+
+## Change notes in a transaction
+
+Each function returns a transaction for you to dispatch, or `null` when there is nothing to change. Use the functions in a command of your own, which also works with [Pages](/docs/pages/extension-behavior/footnotes). Only `insertNoteNumberingBreakTransaction()` is not useful there, because the break it adds does not change the numbers.
+
+The functions do not read the options of `Footnotes`. Pass `allowsReferenceAt` from there yourself, as the example below does. Otherwise a function can insert a note into a header or footer of Pages.
+
+The example needs the `Footnotes` extension in the editor. Without it, `allowsReferenceAt` is `undefined`, and the function allows a note at every position. In that case, pass a function of your own with the type [`NoteReferenceRule`](/docs/footnotes/api-reference/options#options-that-pages-sets). It receives a resolved position and returns whether a note can go there.
+
+This command inserts a quote together with a footnote for its source. When the command cannot insert a note at the cursor, it inserts neither:
+
+```ts
+import { Extension } from '@tiptap/core'
+import { insertFootnoteTransaction } from '@tiptap-pro/extension-footnotes'
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    quotes: {
+      insertQuote: (quote: string, source: string) => ReturnType
+    }
+  }
+}
+
+export const Quotes = Extension.create({
+  name: 'quotes',
+
+  addCommands() {
+    return {
+      insertQuote:
+        (quote, source) =>
+        ({ state, dispatch, editor }) => {
+          const at = state.selection.to
+          const footnotes = editor.extensionManager.extensions.find(
+            extension => extension.name === 'footnotes',
+          )
+          const transaction = insertFootnoteTransaction(state, {
+            at,
+            placement: 'footnote',
+            content: { type: 'text', text: source },
+            // Pages sets this rule, so that no note goes into a header or footer
+            allowsReferenceAt: footnotes?.options.allowsReferenceAt,
+          })
+
+          if (!transaction) {
+            return false
+          }
+
+          // The quote goes in front of the new reference
+          dispatch?.(transaction.insertText(quote, at))
+
+          return true
+        },
+    }
+  },
+})
+```
+
+Add `Quotes` to your extensions, then call the command from a button:
+
+```ts
+editor
+  .chain()
+  .focus()
+  .insertQuote('"The river took the first pier."', 'City archive, file 214, page 3.')
+  .run()
+```
+
+The arguments after `state` are those of the [command](/docs/footnotes/api-reference/commands):
+
+| Function                              | Arguments                          | Command                      |
+| ------------------------------------- | ---------------------------------- | ---------------------------- |
+| `insertFootnoteTransaction`           | `state`, `options?`                | `insertFootnote()`           |
+| `deleteFootnoteTransaction`           | `state`, `footnoteId`              | `deleteFootnote()`           |
+| `setFootnotePlacementTransaction`     | `state`, `footnoteId`, `placement` | `setFootnotePlacement()`     |
+| `setAllFootnotePlacementsTransaction` | `state`, `from`, `to`              | `setAllFootnotePlacements()` |
+| `setFootnoteMarkTransaction`          | `state`, `footnoteId`, `mark`      | `setFootnoteMark()`          |
+| `insertNoteNumberingBreakTransaction` | `state`, `options?`                | `insertNoteNumberingBreak()` |
+| `updateNoteNumberingBreakTransaction` | `state`, `options?`                | `updateNoteNumberingBreak()` |
+| `removeNoteNumberingBreakTransaction` | `state`, `options?`                | `removeNoteNumberingBreak()` |
+| `repairTransaction`                   | `transaction`, `doc`, `options?`   | `repairFootnotes()`          |
+
+`insertFootnoteTransaction()` does not read the options of the extension. Without a `placement`, it inserts an endnote. For a [title above the notes](/docs/footnotes/guides/styling#title-above-the-notes), pass `titles` as `{ node, attrs, footnote, endnote }`, with the values of the options `titleNode`, `titleAttrs`, `footnoteTitle` and `endnoteTitle`.
+
+If your editor has neither the extension nor `footnotesRepairPlugin()`, no code repairs the lists of notes. After your changes, call `repairTransaction(state.tr, state.doc)` and apply the transaction when it is not `null`.
+
+## Nodes and extensions
+
+`Footnotes` adds all of these to the editor. Import them one by one only for an editor without it.
+
+If people write in that editor, add `FootnoteClipboard` together with [`footnotesRepairPlugin()`](#plugins-and-numbers). Otherwise, when the user cuts a reference and pastes it, the editor drops the text of its note.
+
+| Name                      | What it is                                                                                                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FootnoteReference`       | The node for a reference, the small number in the text                                                                                                                                                               |
+| `Footnote`                | The node for a note, also for an endnote                                                                                                                                                                             |
+| `FootnoteCollection`      | The node for a list of notes. Its option `titleNode` names the node of a title                                                                                                                                       |
+| `FootnoteNumberingBreaks` | The extension for [numbering breaks](/docs/footnotes/notes/chapters)                                                                                                                                                           |
+| `FootnoteClipboard`       | The extension that copies a note with its reference when the user cuts or copies the reference                                                                                                                       |
+| `PastedReferences`        | The extension that removes notes from pasted text where `allowsReferenceAt` forbids them. It reads this [option](/docs/footnotes/api-reference/options#options-that-pages-sets) from `Footnotes` or from an extension of your own that has it |
+| `WordFootnotePaste`       | The extension for [notes pasted from Word](/docs/footnotes/guides/paste-from-word)                                                                                                                                             |
+
+## Plugins and numbers
+
+Use these only in an editor without `Footnotes`. When the editor has the extension, set [its options](/docs/footnotes/api-reference/options) instead, because the editor throws an error when it has the same plugin twice.
+
+| Function                       | Arguments         | Returns         | What it does                                                                                                               |
+| ------------------------------ | ----------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `footnotesRepairPlugin`        | `options?`        | `Plugin`        | Put the notes in order and delete a note whose reference was deleted                                                       |
+| `footnoteReferenceClickPlugin` | `handler`         | `Plugin`        | Call your handler when the user clicks a reference, as [`onReferenceClick`](/docs/footnotes/api-reference/options#keys-and-clicks) does             |
+| `noteMarkClickPlugin`          | `handler`         | `Plugin`        | Call your handler when the user clicks the number before a note, as [`onNoteMarkClick`](/docs/footnotes/api-reference/options#keys-and-clicks) does |
+| `footnoteNumberDecorations`    | `doc`, `options?` | `DecorationSet` | Return the decorations that show the numbers, with the options of [`noteNumbers()`](/docs/footnotes/api-reference/functions#numbers)                |
+
+To show the numbers, also load the [styles](/docs/footnotes/guides/styling).
+
+Add the plugins with an extension of your own:
+
+```ts
+import { Extension } from '@tiptap/core'
+import {
+  footnoteReferenceClickPlugin,
+  footnotesRepairPlugin,
+} from '@tiptap-pro/extension-footnotes'
+
+export const NotePlugins = Extension.create({
+  name: 'notePlugins',
+
+  addProseMirrorPlugins() {
+    return [
+      footnotesRepairPlugin(),
+      footnoteReferenceClickPlugin(({ footnoteId, event }) => {
+        // A function of your app, such as one that opens a popover
+        showNote(footnoteId, event)
+
+        return true
+      }),
+    ]
+  },
+})
+```
+
+The handlers receive one object:
+
+- **`footnoteReferenceClickPlugin`** passes `footnoteId`, `pos` and `event`. `pos` is the position of the reference in the document the user clicked.
+- **`noteMarkClickPlugin`** passes `footnoteId`, `noteElement` and `event`. `noteElement` is the DOM element of the note.
+
+When the handler returns `true`, the editor does nothing else with the click. When it returns `false`, the editor handles the click as usual and moves the cursor.
+
+`footnotesRepairPlugin()` and `repairTransaction()` take these options:
+
+- **`titles`** is the title above a new list, in the form that `insertFootnoteTransaction()` takes.
+- **`placement`** is the kind of empty note that the repair creates for a reference without a note, `'endnote'` by default.
+- **`scopes`** is a function that receives the `doc` and returns the positions where chapters start. Without it, the repair reads the chapters from the numbering breaks.
+
+## Positions
+
+| Function             | Arguments                      | Returns                                                                                         |
+| -------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `schemaHasFootnotes` | `doc`                          | Whether the schema of the document has the nodes for notes                                      |
+| `scopeBoundaries`    | `doc`, `scopes?`, `placement?` | The positions where a new list of notes starts, for both kinds or for one                       |
+| `scopeOfPosition`    | `boundaries`, `pos`            | The index of the chapter at a position, counted from 0                                          |
+| `markZoneOf`         | `noteElement`                  | The box of the number before a note, as `{ left, right, top, bottom }` in the window, or `null` |
+| `isOnNoteMark`       | `zone`, `x`, `y`               | Whether a point is in that box                                                                  |
+
+## Paste from Word
+
+`WordFootnotePaste` calls these functions. Use them to read notes from Word's HTML in a paste handler of your own.
+
+| Function                 | Arguments                           | Returns                                                                                                                   |
+| ------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `wordNotesToHtml`        | `html`, `createId?`                 | `{ html, notes }`: the HTML with references, and a `Map` from `footnoteId` to the HTML and kind of each note              |
+| `sliceCarryingWordNotes` | `slice`, `notes`, `schema`, `parse` | The slice with each note stored on its reference. `footnotesRepairPlugin()` moves the notes to their list after the paste |
+| `parseWordNoteInBrowser` | `note`, `footnoteId`, `schema`      | The JSON of one note. Pass it as `parse`. Without a `document`, it returns `null`                                         |
+
+## Types
+
+| For                                             | Types                       |
+| ----------------------------------------------- | --------------------------- |
+| `footnotesRepairPlugin` and `repairTransaction` | `RepairOptions`             |
+| The argument `titles`                           | `StrandTitles`              |
+| The argument `createId`                         | `FootnoteIdFactory`         |
+| `markZoneOf`                                    | `MarkZone`                  |
+| Word                                            | `WordNote`, `ParseWordNote` |
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-footnotes/docs/api-reference/transactions-and-plugins.md. Change it there: the next sync overwrites edits made here. */}

@@ -1,0 +1,109 @@
+---
+title: Migration extension
+description: Convert a Pages v1 document when the editor opens it, and keep the page breaks of old HTML that users load or paste.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Migration extension | Tiptap Pages Docs
+  description: Convert a Pages v1 document when the editor opens it, and keep the page breaks of old HTML that users load or paste.
+  category: Pages
+---
+
+<Intro>
+`PagesMigration` is an extension that converts content from Pages v1 while your editor loads it.
+</Intro>
+
+Add it in one of these cases:
+
+- You want to [convert each document when it is opened](#convert-a-document-when-it-opens), not all at once.
+- Your app loads [HTML with page breaks](#html-with-old-page-breaks) from Pages v1, or your users paste it.
+
+If you [convert all documents with a script](/docs/pages/migrate/documents) and load no such HTML, you do not need it.
+
+## Convert a document when it opens
+
+Pass what your app saved beside the document as `legacy`, such as its header and notes. In this example, `saveConverted()` stands for your own call to the backend:
+
+```ts
+import type { JSONContent } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { Footnotes } from '@tiptap-pro/extension-footnotes'
+import { createPaginationEditor, pageSetup, Pagination } from '@tiptap-pro/extension-pagination'
+import type { LegacyPagesData } from '@tiptap-pro/extension-pagination-migration'
+import { PagesMigration } from '@tiptap-pro/extension-pagination-migration/extension'
+
+import { saveConverted } from './backend'
+
+interface Lease {
+  id: string
+  document: JSONContent
+  // Such as { header: 'Lease agreement', pageFormat: 'Letter' }, or null once converted
+  legacy: LegacyPagesData | null
+}
+
+export function openLease(element: HTMLElement, lease: Lease) {
+  return createPaginationEditor({
+    element,
+    extensions: [
+      StarterKit,
+      Footnotes,
+      Pagination.configure({ setup: pageSetup('A4') }),
+      PagesMigration.configure({ legacy: lease.legacy }),
+    ],
+    content: lease.document,
+    onUpdate: ({ editor }) => saveConverted(lease.id, editor.getJSON()),
+  })
+}
+```
+
+The editor shows the converted document, and `onUpdate` saves it after the first edit of the user. Let `saveConverted()` write it to a new field. From then on, open that field with `legacy: null`, or the next edit overwrites what the user wrote.
+
+Store the original together with its `legacy`, because only they contain the header and the note texts.
+
+The value of `legacy` tells the extension whether to convert the document:
+
+| Document                                     | `legacy`                                                                                                             |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| From Pages v1                                | The [saved data](/docs/pages/api-reference/migration-package/types) with its header, notes and page size                                                    |
+| From Pages v1, with nothing saved beside it  | `{}`                                                                                                                 |
+| Already converted, or created with new Pages | `null`, not `undefined`. Otherwise, a document without a saved page size gets the header and page size from `legacy` |
+
+<Callout title="The extension converts only content, not JSON you pass to setContent()." type="warning">
+When you pass a document from Pages v1 to `setContent()`, its notes lose their text or the whole document becomes empty, and the next save overwrites the stored one. To open another document, create a new editor.
+</Callout>
+
+## HTML with old page breaks
+
+Without this extension, the editor drops the page breaks in HTML from Pages v1. To keep them, add it without options:
+
+```ts
+const extensions = [StarterKit, Pagination.configure({ setup: pageSetup('A4') }), PagesMigration]
+```
+
+The extension reads these page breaks in `content`, `setContent()`, `insertContent()`, and HTML the user pastes.
+
+**The editor still drops footnotes and endnotes in this HTML**, also when you set `legacy`. If your documents have them, [turn the HTML into JSON](/docs/pages/migrate/documents#documents-saved-as-html) with the extensions of your old editor first.
+
+## Options
+
+| Option      | Type                                  | Default | Description                                                                                                                           |
+| ----------- | ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `legacy`    | `LegacyPagesData \| null`             | `null`  | The [data your app saved](/docs/pages/api-reference/migration-package/types) beside the document. The extension reads a header in HTML without `parseHTML`                   |
+| `onWarning` | `(warning: MigrationWarning) => void` | None    | Called for each part that the extension could not convert as saved, see [Functions](/docs/pages/api-reference/migration-package/functions). Only used together with `legacy` |
+
+The type of both options is `PagesMigrationOptions`.
+
+## Warnings and errors
+
+In development, the extension warns in the console when `content` is JSON from Pages v1 and `legacy` is `null`. The editor can then stop with the error `Invalid JSON content`. Set `legacy`, or convert the document before you open it.
+
+The editor throws these errors when you create it:
+
+| Error                                                | What to do                                                                                                                                   |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `The editor has no pageBreak node`                   | Add `Pagination`, and remove `pageBreak: false` from its options                                                                             |
+| `The legacy option needs a sectionBreak node`        | Add `Pagination`, and remove `sectionBreak: false` from its options                                                                          |
+| `The legacy option cannot migrate a shared document` | Remove `legacy`, and [migrate the document on a server](/docs/pages/migrate/shared-documents) before anybody opens it |
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination-migration/docs/extension.md. Change it there: the next sync overwrites edits made here. */}

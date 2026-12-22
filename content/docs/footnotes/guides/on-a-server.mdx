@@ -1,0 +1,143 @@
+---
+title: On a server
+description: Add notes to a stored document in Node.js, put them in order before you save, and get their numbers for an export or an email.
+keywords:
+  - Node.js
+  - backend
+  - headless
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: On a server | Tiptap Footnotes Docs
+  description: Add notes to a stored document in Node.js, put them in order before you save, and get their numbers for an export or an email.
+  category: Footnotes
+---
+
+<Intro>
+Add notes to a stored document and render it with its numbers in Node.js, without a browser.
+</Intro>
+
+Put your extensions into a file that both the browser and the server import:
+
+```ts title="extensions.ts"
+import { Footnotes } from '@tiptap-pro/extension-footnotes'
+import StarterKit from '@tiptap/starter-kit'
+
+export const extensions = [StarterKit, Footnotes.configure({ defaultPlacement: 'footnote' })]
+```
+
+## Add a note
+
+Create an editor with `element: null`, which needs no browser, and run the same commands as in the browser. This function adds a footnote at the end of the first paragraph that contains a text:
+
+```ts title="add-note.ts"
+import { Editor } from '@tiptap/core'
+import type { JSONContent } from '@tiptap/core'
+import { extensions } from './extensions.js'
+
+export function addNote(stored: JSONContent, text: string, note: string): JSONContent {
+  const editor = new Editor({ element: null, extensions, content: stored })
+  const ends: number[] = []
+
+  editor.state.doc.descendants((node, position) => {
+    if (node.isTextblock && node.textContent.includes(text)) {
+      ends.push(position + node.nodeSize - 1)
+    }
+  })
+
+  const [at] = ends
+  const content = [{ type: 'text', text: note }]
+
+  if (at === undefined || !editor.commands.insertFootnote({ at, content })) {
+    throw new Error(`No place for a note at "${text}"`)
+  }
+
+  editor.commands.repairFootnotes()
+
+  return editor.getJSON()
+}
+```
+
+For example, `addNote(stored, 'opened in 1893', 'City archive, file 214, page 3.')` adds a source. Pass `content` as JSON. With a string, the command throws an error on a server.
+
+## Put the notes in order
+
+On a server, the editor does not put the notes in order by itself. So call `repairFootnotes()` once before you save, whatever you changed. For [JSON you built yourself](/docs/footnotes/guides/document#create-a-document-in-code), use this function:
+
+```ts title="put-notes-in-order.ts"
+import { Editor } from '@tiptap/core'
+import type { JSONContent } from '@tiptap/core'
+import { extensions } from './extensions.js'
+
+export function putNotesInOrder(content: JSONContent): JSONContent {
+  const editor = new Editor({ element: null, extensions, content })
+
+  editor.commands.repairFootnotes()
+
+  return editor.getJSON()
+}
+```
+
+The command sorts the notes and deletes those that no reference points to. For a reference without a note, it creates an empty note.
+
+## HTML with numbers
+
+To render a document for an email or a web page, install the static renderer, which turns JSON into HTML without an editor:
+
+```bash
+npm install @tiptap/static-renderer
+```
+
+Then read the numbers with `noteNumbers()` and write them into the HTML as text:
+
+```ts title="to-html.ts"
+import { getSchema } from '@tiptap/core'
+import type { JSONContent } from '@tiptap/core'
+import { noteNumbers } from '@tiptap-pro/extension-footnotes'
+import { escapeHTML } from '@tiptap/static-renderer/json/html-string'
+import {
+  renderToHTMLString,
+  serializeChildrenToHTMLString,
+} from '@tiptap/static-renderer/pm/html-string'
+import { extensions } from './extensions.js'
+
+export function toHtml(stored: JSONContent): string {
+  const doc = getSchema(extensions).nodeFromJSON(stored)
+  const numbers = noteNumbers(doc)
+  const numberOf = (footnoteId: string) => escapeHTML(numbers.get(footnoteId) ?? '')
+
+  return renderToHTMLString({
+    extensions,
+    content: doc,
+    options: {
+      nodeMapping: {
+        footnoteReference: ({ node }) => `<sup>${numberOf(node.attrs.footnoteId)}</sup>`,
+        footnoteCollection: ({ children }) =>
+          `<hr><div>${serializeChildrenToHTMLString(children)}</div>`,
+        footnote: ({ node, children }) =>
+          `<div><span style="float: left; margin-right: 0.4em">${numberOf(node.attrs.footnoteId)}</span>${serializeChildrenToHTMLString(children)}</div>`,
+      },
+    },
+  })
+}
+```
+
+If you changed the [number format](/docs/footnotes/notes/numbering) in the options, pass the same values:
+
+```ts
+const numbers = noteNumbers(doc, {
+  sequences: {
+    footnote: { format: 'lowerAlpha', start: 1 },
+    endnote: { format: 'lowerRoman', start: 1 },
+  },
+})
+```
+
+When you use Pages, Pages takes the numbers from the page setup, and they can restart on each page. A server does not know where the pages start. [Read them in the browser](/docs/pages/extension-behavior/footnotes#list-all-notes) and store them with the document.
+
+## Change a shared document
+
+When you use [collaboration](/docs/footnotes/guides/collaboration), change the Yjs document, which contains the shared content, instead of stored JSON. The Pages docs show [how to write a change into it](/docs/pages/guides/on-a-server#change-a-shared-document). Without Pages, build the schema with `getSchema(extensions)` from `@tiptap/core`.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-footnotes/docs/guides/on-a-server.md. Change it there: the next sync overwrites edits made here. */}

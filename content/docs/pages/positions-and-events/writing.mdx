@@ -1,0 +1,199 @@
+---
+title: Writing to the document
+description: Insert text at a position, change the document from a NodeView, a table menu, a server or AI, and find out why an edit did nothing.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Writing to the document | Tiptap Pages Docs
+  description: Insert text at a position, change the document from a NodeView, a table menu, a server or AI, and find out why an edit did nothing.
+  category: Pages
+---
+
+<Intro>
+Change the document from code so that the editor applies the edit at the right place. Before you use a position, check whether it is one in [the document or in the pages](/docs/pages/positions-and-events), because the same number means two different places.
+</Intro>
+
+## Which position a call takes
+
+| Call                                                                                      | Takes a position in |
+| ----------------------------------------------------------------------------------------- | ------------------- |
+| Tiptap's own commands, such as `insertContentAt()`, `setTextSelection()` and `command()`  | The pages           |
+| `editor.view.dispatch()` with a transaction from `editor.state.tr`                        | The pages           |
+| Methods of the engine, such as `dispatchSourceTransaction()`, except `sourceNodeOfView()` | The document        |
+| The commands of other extensions, such as Table, and your own                             | The document        |
+
+Positions from `editor.state` and from `getPos()` in a NodeView are in the pages. Positions you find in `engine.getSourceState().doc` are in the document.
+
+An extension can add its own version of a Tiptap command, as the [Markdown extension](/docs/pages/install/existing-editor#markdown) does with `insertContentAt()`. Such a command still takes a position in the pages.
+
+An extension can also make a command run on the pages instead of the document. For such a command, and for a position that a command sends to a plugin, see [commands on pages](/docs/pages/extension-behavior/custom-nodes/commands-on-pages).
+
+## Insert at a position
+
+To insert a paragraph after a heading, find the heading in the document and send the change through the engine:
+
+```ts
+import type { Node } from '@tiptap/pm/model'
+
+function endOfHeading(doc: Node, text: string): number | null {
+  let end: number | null = null
+
+  doc.descendants((node, position) => {
+    if (end === null && node.type.name === 'heading' && node.textContent === text) {
+      end = position + node.nodeSize
+    }
+  })
+
+  return end
+}
+
+const { engine } = editor.storage.pagination
+
+if (engine) {
+  const { doc, schema, tr } = engine.getSourceState()
+  const position = endOfHeading(doc, 'Payment')
+
+  if (position !== null) {
+    const paragraph = schema.nodeFromJSON({
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'The rent is due on the first day of each month.' }],
+    })
+
+    engine.dispatchSourceTransaction(tr.insert(position, paragraph))
+  }
+}
+```
+
+Do not look for the position in `editor.state.doc` here, and do not pass a position from the document to `insertContentAt()`. If you do, the editor can change the wrong place.
+
+## From a server or AI
+
+To add content without a step in the user's undo history, use `applySourceTransaction()`. Here, `/api/summary` returns a paragraph as Tiptap JSON, and the function inserts it below the heading "Summary". The function uses `endOfHeading()` from the previous example:
+
+```ts
+import type { Editor } from '@tiptap/core'
+
+async function addSummary(editor: Editor) {
+  const response = await fetch('/api/summary', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(editor.getJSON()),
+  })
+
+  if (!response.ok) {
+    throw new Error('The server returned no summary')
+  }
+
+  const summary = await response.json()
+
+  // The user may have left the page during the wait
+  if (editor.isDestroyed) {
+    return
+  }
+
+  const { engine } = editor.storage.pagination
+
+  if (!engine) {
+    return
+  }
+
+  // Find the position after the wait, because the user may have typed
+  const { doc, schema, tr } = engine.getSourceState()
+  const position = endOfHeading(doc, 'Summary')
+
+  if (position !== null) {
+    engine.applySourceTransaction(tr.insert(position, schema.nodeFromJSON(summary)))
+  }
+}
+```
+
+## From a NodeView
+
+In a React NodeView, `updateAttributes()` and `deleteNode()` work as usual, also for a node split between two pages.
+
+In a NodeView without React, or for any other change, turn the position from `getPos()` into one in the document with `sourceNodeOfView()`. When the node is split between pages and you write a change directly at `getPos()`, the editor can drop the change without a warning.
+
+This function marks a clause of a contract as approved:
+
+```ts
+import type { Editor } from '@tiptap/core'
+
+function approveClause(editor: Editor, getPos: () => number | undefined) {
+  const { engine } = editor.storage.pagination
+  const positionInPages = getPos()
+
+  if (!engine || positionInPages === undefined) {
+    return
+  }
+
+  const clause = engine.sourceNodeOfView(positionInPages)
+
+  if (clause) {
+    const { tr } = engine.getSourceState()
+
+    engine.dispatchSourceTransaction(tr.setNodeAttribute(clause.pos, 'status', 'approved'))
+  }
+}
+```
+
+## Table menu
+
+Build the menu from the commands of the Table extension. They change the whole table, also when it continues on the next page:
+
+```ts
+addRowButton.disabled = !editor.can().addRowAfter()
+
+addRowButton.addEventListener('click', () => {
+  editor.chain().focus().addRowAfter().run()
+})
+```
+
+Update `disabled` in `onTransaction`.
+
+To run a function from `@tiptap/pm/tables` or your own function of the form `(state, dispatch) => boolean`, wrap it in `onSourceDocument()`. Without it, the function reads only the part of the table on one page:
+
+```ts
+import type { Command } from '@tiptap/pm/state'
+import { isInTable, moveTableRow, selectedRect } from '@tiptap/pm/tables'
+
+const moveRowUp: Command = (state, dispatch) => {
+  if (!isInTable(state)) {
+    return false
+  }
+
+  const { top } = selectedRect(state)
+
+  return top > 0 && moveTableRow({ from: top, to: top - 1 })(state, dispatch)
+}
+
+editor.chain().focus().onSourceDocument(moveRowUp).run()
+```
+
+## Several changes in one step
+
+To let the user undo several commands at once, combine them in `editor.chain()`. Commands that run on the document and commands that run on the pages work in one chain.
+
+You can also combine them in a callback of `editor.commands.command()`. After a command on the document, write to `props.tr`, not to a `tr` you read before. When you write to the old one, the editor drops the change, and the call returns `false`.
+
+To try commands until one works, call `first()` in a chain, as in `editor.chain().first(...).run()`. In `editor.commands.first()`, `insertContent()` can write nothing although the call returns `true`.
+
+## An edit does nothing
+
+The command may have returned `false`, and [Commands](/docs/pages/api-reference/commands) lists the reasons. Otherwise, look for a warning that starts with `[pagination]` in the browser console. When Pages cannot apply an edit of the pages to the document too, it rejects the edit.
+
+To read the reason of the last refused edit, call:
+
+```ts
+editor.storage.pagination.engine?.getDiagnostics().lastRefusedReason
+```
+
+To fix the edit, build it on `engine.getSourceState()` as in [Insert at a position](#insert-at-a-position).
+
+These calls have no effect either:
+
+- **`updateAttributes()` from a button**, when the cursor is in the part of a node that continues on the next page. Call it inside [a command of your own](/docs/pages/extension-behavior/custom-nodes#let-the-user-choose).
+- **`insertContent()` with `applyPasteRules`**, which inserts the text but does not format it. Call it inside a command that your extension adds with `addCommands()`.
+- **A command of Pages in a paste rule**, such as `insertPageBreak()`. Insert the node instead, with `commands.insertContentAt(range, { type: 'pageBreak' })`.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/positions-and-events/writing.md. Change it there: the next sync overwrites edits made here. */}

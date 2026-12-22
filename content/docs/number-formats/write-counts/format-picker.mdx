@@ -1,0 +1,222 @@
+---
+title: Build a format picker
+description: Build a select that lists the number formats with a sample, and apply the choice to a list or to page numbers.
+keywords:
+  - format dropdown
+  - select
+  - menu
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Build a format picker | Tiptap Number Formats Docs
+  description: Build a select that lists the number formats with a sample, and apply the choice to a list or to page numbers.
+  category: Number formats
+---
+
+<Intro>
+Let the user choose the number format of a list or of the page numbers, from a select that shows a sample of each format.
+</Intro>
+
+<HeaderDemo viewer view="preview" isPro frameworks="React" path="/Extensions/NumberFormatsPicker" caption={<>In this demo, put the cursor in one of the lists and pick a format.</>} />
+
+## List at the cursor
+
+The select shows the format of the list that contains the cursor, and it changes only that list. When the user picks "Default", the list shows the numbers from the [list style](/docs/number-formats/guides/number-lists) again, or 1, 2, 3.
+
+In Vanilla JavaScript, your HTML needs a `<div id="editor"></div>` and a `<select id="number-format"></select>`. In both versions, add the [CSS that shows the numbers](/docs/number-formats/install):
+
+```ts tab="Vanilla"
+import { Editor, findParentNode } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import {
+  ListNumbering,
+  numberFormatNames,
+  numberFormatSample,
+} from '@tiptap-pro/extension-number-formats'
+
+const element = document.querySelector('#editor')
+const select = document.querySelector('#number-format')
+
+if (!(element instanceof HTMLElement) || !(select instanceof HTMLSelectElement)) {
+  throw new Error('The page has no #editor or #number-format element')
+}
+
+const editor = new Editor({
+  element,
+  extensions: [StarterKit, ListNumbering],
+  content: '<ol><li><p>Sign the lease.</p></li><li><p>Pay the deposit.</p></li></ol>',
+})
+
+const findList = findParentNode(node => node.type.name === 'orderedList')
+
+select.add(new Option('Default', ''))
+for (const name of numberFormatNames()) {
+  // The user sees 'I, II, III, …'
+  select.add(new Option(numberFormatSample(name), name))
+}
+
+select.addEventListener('change', () => {
+  const numberFormat = select.value || null
+
+  editor
+    .chain()
+    .focus()
+    .command(({ tr }) => {
+      const list = findList(tr.selection)
+
+      if (!list) {
+        return false
+      }
+
+      tr.setNodeAttribute(list.pos, 'numberFormat', numberFormat)
+      return true
+    })
+    .run()
+})
+
+const showFormat = () => {
+  const list = findList(editor.state.selection)
+
+  select.disabled = !list
+  select.value = list?.node.attrs.numberFormat ?? ''
+}
+
+editor.on('transaction', showFormat)
+showFormat()
+```
+
+```tsx tab="React"
+'use client'
+
+import type { Editor } from '@tiptap/core'
+import { findParentNode } from '@tiptap/core'
+import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import {
+  ListNumbering,
+  numberFormatNames,
+  numberFormatSample,
+} from '@tiptap-pro/extension-number-formats'
+
+const findList = findParentNode(node => node.type.name === 'orderedList')
+
+export function LeaseEditor() {
+  const editor = useEditor({
+    extensions: [StarterKit, ListNumbering],
+    content: '<ol><li><p>Sign the lease.</p></li><li><p>Pay the deposit.</p></li></ol>',
+    immediatelyRender: false,
+  })
+
+  if (!editor) {
+    return null
+  }
+
+  return (
+    <>
+      <FormatPicker editor={editor} />
+      <EditorContent editor={editor} />
+    </>
+  )
+}
+
+function FormatPicker({ editor }: { editor: Editor }) {
+  // null outside a list, '' for a list without a format of its own
+  const format = useEditorState({
+    editor,
+    selector: ({ editor }) => {
+      const list = findList(editor.state.selection)
+      return list ? (list.node.attrs.numberFormat ?? '') : null
+    },
+  })
+
+  const setFormat = (numberFormat: string | null) => {
+    editor
+      .chain()
+      .focus()
+      .command(({ tr }) => {
+        const list = findList(tr.selection)
+
+        if (!list) {
+          return false
+        }
+
+        tr.setNodeAttribute(list.pos, 'numberFormat', numberFormat)
+        return true
+      })
+      .run()
+  }
+
+  return (
+    <select
+      aria-label="Number format"
+      value={format ?? ''}
+      disabled={format === null}
+      onChange={event => setFormat(event.target.value || null)}
+    >
+      <option value="">Default</option>
+      {numberFormatNames().map(name => (
+        <option key={name} value={name}>
+          {numberFormatSample(name)}
+        </option>
+      ))}
+    </select>
+  )
+}
+```
+
+<Callout title="With Pages, put the change into a command of your own." type="warning">
+If the select changes the list directly, the change does nothing when the cursor is in the part of a list that continues on the next page. [Let the user choose](/docs/pages/extension-behavior/custom-nodes#let-the-user-choose) shows such a command.
+</Callout>
+
+## A short list
+
+Most users need only a few formats. Replace `numberFormatNames()` with your own list:
+
+```ts
+const names = ['decimal', 'lowerAlpha', 'upperAlpha', 'lowerRoman', 'upperRoman']
+```
+
+## Your own formats
+
+`numberFormatNames()` also returns the formats you [define in code](/docs/number-formats/formats/define). For formats and a language [stored in the document](/docs/number-formats/formats/store), pass the context of the document to both functions:
+
+```ts
+import {
+  numberFormatContextOf,
+  numberFormatNames,
+  numberFormatSample,
+} from '@tiptap-pro/extension-number-formats'
+
+const context = numberFormatContextOf(editor.state.doc)
+const options = numberFormatNames(context).map(name => ({
+  name,
+  label: numberFormatSample(name, 3, context),
+}))
+```
+
+Build the options again when the document changes, because someone can store a new format in it at any time.
+
+## Page numbers
+
+In [Pages](/docs/pages/overview), fill a select in the same way, without "Default". This code reads and sets the format of the section that contains the cursor:
+
+```ts
+const showPageFormat = () => {
+  const { engine } = editor.storage.pagination
+  const section = engine?.getSections()[engine.getActiveSectionIndex()]
+
+  select.value = section?.setup.pageNumbering.format ?? 'decimal'
+}
+
+editor.on('transaction', showPageFormat)
+showPageFormat()
+
+select.addEventListener('change', () => {
+  editor.chain().focus().setPageNumbering({ format: select.value }).run()
+})
+```
+
+The pages must already [show their numbers](/docs/pages/layout/page-numbers).
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-number-formats/docs/write-counts/format-picker.md. Change it there: the next sync overwrites edits made here. */}

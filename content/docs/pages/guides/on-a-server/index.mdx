@@ -1,0 +1,172 @@
+---
+title: On a server
+description: Create, change and check Pages documents on a server, with headers, page numbers and sections, and without a browser.
+keywords:
+  - Node.js
+  - backend
+  - headless
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: On a server | Tiptap Pages Docs
+  description: Create, change and check Pages documents on a server, with headers, page numbers and sections, and without a browser.
+  category: Pages
+---
+
+<Intro>
+Create, change and check documents in Node.js, without a browser or an editor. The JSON is the same that `editor.getJSON()` returns in the browser.
+</Intro>
+
+## Use the same extensions
+
+Put your extensions into a file that both the browser and the server import:
+
+```ts title="extensions.ts"
+import { pageSetup, Pagination } from '@tiptap-pro/extension-pagination'
+import StarterKit from '@tiptap/starter-kit'
+
+export const setup = pageSetup('A4')
+export const extensions = [StarterKit, Pagination.configure({ setup })]
+```
+
+If an extension is missing on the server, the server cannot load a document with its nodes or marks, and throws an error such as "Unknown node type: table". The server drops the attributes of a missing extension, such as the alignment from TextAlign, without an error.
+
+## Load and change a document
+
+To change a stored document, build a schema from your extensions, load the JSON and apply a transaction. This example adds a clause at the end of a lease:
+
+```ts title="lease.ts"
+import { createSourceSchema } from '@tiptap-pro/extension-pagination'
+import type { JSONContent } from '@tiptap/core'
+import type { Node } from '@tiptap/pm/model'
+import { EditorState } from '@tiptap/pm/state'
+import { extensions } from './extensions.js'
+
+export const schema = createSourceSchema(extensions)
+
+export function withPetClause(doc: Node): Node {
+  const clause = schema.nodeFromJSON({
+    type: 'paragraph',
+    content: [{ type: 'text', text: 'The tenant may keep one cat.' }],
+  })
+
+  return EditorState.create({ doc }).tr.insert(doc.content.size, clause).doc
+}
+
+export function addPetClause(stored: JSONContent): JSONContent {
+  return withPetClause(schema.nodeFromJSON(stored)).toJSON()
+}
+```
+
+To insert at the top instead, insert after the first block if it is a `sectionBreak`, because that block contains the page setup and headers of the first pages.
+
+## Headers and footers
+
+To create a document with a header and page numbers, start it with `sectionBreakJSON()`:
+
+```ts
+import { pageSetup, sectionBreakJSON } from '@tiptap-pro/extension-pagination'
+
+const lease = {
+  type: 'doc',
+  content: [
+    sectionBreakJSON({
+      setup: pageSetup('A4'),
+      headers: {
+        default: [{ type: 'paragraph', content: [{ type: 'text', text: 'Lease agreement' }] }],
+      },
+      footers: {
+        default: [
+          {
+            type: 'pageNumberFrame',
+            attrs: { align: 'right' },
+            content: [{ type: 'pageNumber', attrs: { kind: 'page' } }],
+          },
+          { type: 'paragraph' },
+        ],
+      },
+    }),
+    {
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'The lease starts on March 1.' }],
+    },
+  ],
+}
+```
+
+For a new document that only needs a paper size and margins, use [`withDocumentPageSetup()`](/docs/pages/layout/page-format#new-documents).
+
+Each further `sectionBreakJSON()` in `content` starts a new [section](/docs/pages/layout/sections), such as a landscape part. The new section uses the headers and footers of the section before it, unless you pass others.
+
+## Check input
+
+Before you store JSON from a client, check that it is a valid document without pages in it:
+
+```ts
+import { isPureSourceDocument } from '@tiptap-pro/extension-pagination'
+import type { JSONContent } from '@tiptap/core'
+import { schema } from './lease.js'
+
+export function checkDocument(input: unknown): JSONContent | null {
+  try {
+    const doc = schema.nodeFromJSON(input)
+    // Throws when a node contains content its type does not allow
+    doc.check()
+    const isValid = doc.type === schema.topNodeType && isPureSourceDocument(doc, schema)
+
+    return isValid ? doc.toJSON() : null
+  } catch {
+    return null
+  }
+}
+```
+
+Reject a document when the result is `null`. Check attributes yourself, such as the addresses of links and images.
+
+## Change a shared document
+
+With [collaboration](/docs/pages/guides/collaboration), change the Yjs document, which contains the shared content, instead of stored JSON. Connect with `TiptapCollabProvider`, wait for its `synced` event, then pass its `document` to this function:
+
+```ts
+import { initProseMirrorDoc, updateYFragment } from '@tiptap/y-tiptap'
+import type { Doc } from 'yjs'
+import { schema, withPetClause } from './lease.js'
+
+export function addPetClauseToShared(document: Doc, field = 'default') {
+  const fragment = document.getXmlFragment(field)
+  const { doc, meta } = initProseMirrorDoc(fragment, schema)
+
+  updateYFragment(document, fragment, withPetClause(doc), meta)
+}
+```
+
+If you set a `field` in `createSourceCollaboration()`, pass the same `field`. Otherwise, the function changes a part of the Yjs document that the editor does not show.
+
+<Callout title="A missing extension deletes content." type="warning">
+Build the schema from all extensions of your editor. Otherwise `initProseMirrorDoc()` removes nodes the schema does not know, and the text of a paragraph that has an unknown mark, from the shared document, for all users. It does not throw an error.
+</Callout>
+
+## Breaks and sections
+
+On a server, the commands of Pages do not work. Use these functions, which add the change to a transaction `tr` and return it:
+
+| Task                                | Function                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| Insert a page break                 | `insertPageBreakTransaction(tr, doc, position, schema)`                  |
+| Start a section                     | `insertSectionBreakTransaction({ tr, documentSetup, position, setup })`  |
+| Change the page setup of a section  | `setSectionSetupTransaction({ tr, documentSetup, sectionIndex, setup })` |
+| Remove a section                    | `removeSectionTransaction({ tr, documentSetup, sectionIndex })`          |
+| Repeat the header row of a table    | `setRepeatHeaderRowTransaction(tr, doc, tablePosition, true)`            |
+| Keep a table row on one page        | `setRowBreakAcrossPagesTransaction(tr, doc, rowPosition, false)`         |
+| Keep a list on one page             | `setListKeepTogetherTransaction(tr, doc, listPosition, true)`            |
+| Let a list item split between pages | `setListBreakItemsTransaction(tr, doc, listPosition, true)`              |
+| Keep a column layout on one page (coming soon)    | `setColumnLayoutKeepTogetherTransaction(tr, doc, layoutPosition, true)`  |
+
+Pass `tr.doc` as `doc`, and the `setup` from `extensions.ts` as `documentSetup`. Sections are counted from 0.
+
+`setSectionSetupTransaction()` needs the whole `PageSetup`. When you pass only the field that changes, such as `{ format }`, it throws. Take the section's `setup` from [`sectionsDeclaredBy(doc)`](/docs/pages/api-reference/engine-and-functions), or `documentSetup` when that returns `null`, and change the field there.
+
+A page break needs a position inside a text block, such as the start of a paragraph. When the position is between two blocks, the function inserts nothing, and `tr.docChanged` stays `false`.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/guides/on-a-server/README.md. Change it there: the next sync overwrites edits made here. */}

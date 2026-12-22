@@ -1,0 +1,141 @@
+---
+title: NodeViews on pages
+description: Make room for a chart that loads late, keep the state of a NodeView that is split between pages, and show a page number in it.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: NodeViews on pages | Tiptap Pages Docs
+  description: Make room for a chart that loads late, keep the state of a NodeView that is split between pages, and show a page number in it.
+  category: Pages
+---
+
+<Intro>
+Adapt a NodeView to pages so that it has enough room, does not lose its state, and shows the right page number. For a React component, see [React NodeViews](/docs/pages/extension-behavior/custom-nodes/react-nodeviews).
+</Intro>
+
+## Height that changes late
+
+When a NodeView changes its height after it was drawn, call `measureAgain()`. Otherwise it can run over the bottom of the page. This chart loads its data first:
+
+```ts
+import type { NodeViewRendererProps } from '@tiptap/core'
+
+interface Revenue {
+  month: string
+  amount: number
+}
+
+const loadedCharts = new Map<string, Promise<Revenue[]>>()
+
+function loadChart(url: string) {
+  const chart = loadedCharts.get(url) ?? fetch(url).then(response => response.json())
+
+  loadedCharts.set(url, chart)
+
+  return chart
+}
+
+function createChartView({ editor, node }: NodeViewRendererProps) {
+  const dom = document.createElement('figure')
+
+  dom.textContent = 'Loading chart'
+
+  loadChart(node.attrs.url)
+    .then(revenue => {
+      drawChart(dom, revenue)
+
+      if (!editor.isDestroyed) {
+        editor.storage.pagination.engine?.measureAgain([dom])
+      }
+    })
+    .catch(() => {
+      // Try again when the NodeView is created the next time
+      loadedCharts.delete(node.attrs.url)
+      dom.textContent = 'The chart did not load'
+    })
+
+  return { dom }
+}
+```
+
+`drawChart()` stands for your chart library. The `Map` stores the data, because Pages can create the NodeView again at any time, such as when the user scrolls away and back.
+
+Images, videos, and iframes need no call when they load. When an iframe changes its height later, such as an embedded post, call `measureAgain()`.
+
+## State
+
+Store the state outside the NodeView. When a node is split between two pages, each page has its own NodeView. When Pages creates a NodeView again, the new NodeView starts with no state.
+
+Store state that you save with the document in an attribute, which you [change from the NodeView](/docs/pages/positions-and-events/writing). For state that is not saved, use an ID that is different for each node. Here, the user marks a clause as read, and both parts change their color:
+
+```ts
+import type { NodeViewRendererProps } from '@tiptap/core'
+
+const readClauses = new Set<string>()
+const readEvents = new EventTarget()
+
+function createClauseView({ node }: NodeViewRendererProps) {
+  const id: string = node.attrs.clauseId
+  const dom = document.createElement('section')
+  const button = document.createElement('button')
+  const contentDOM = document.createElement('div')
+
+  const showState = () => dom.classList.toggle('is-read', readClauses.has(id))
+
+  button.type = 'button'
+  button.contentEditable = 'false'
+  button.textContent = 'Read'
+  button.addEventListener('click', () => {
+    if (!readClauses.delete(id)) {
+      readClauses.add(id)
+    }
+
+    readEvents.dispatchEvent(new Event('change'))
+  })
+
+  readEvents.addEventListener('change', showState)
+  showState()
+  dom.append(button, contentDOM)
+
+  return {
+    dom,
+    contentDOM,
+    // Without this, the editor draws the node again when the class changes
+    ignoreMutation: (mutation: { target: Node }) => !contentDOM.contains(mutation.target),
+    destroy: () => readEvents.removeEventListener('change', showState),
+  }
+}
+```
+
+## Page number
+
+To show the page in a NodeView, read it from the position and update it when the pages change:
+
+```ts
+import type { NodeViewRendererProps } from '@tiptap/core'
+import { pageLabelAt } from '@tiptap-pro/extension-pagination'
+
+function showPageNumber({ editor, getPos }: NodeViewRendererProps, label: HTMLElement) {
+  const update = () => {
+    const position = editor.isDestroyed ? undefined : getPos()
+    const page = position === undefined ? null : pageLabelAt(editor.state.doc, position)
+
+    label.textContent = page ? `Page ${page}` : ''
+  }
+
+  editor.on('transaction', update)
+  // The page is known once the NodeView is in the editor
+  requestAnimationFrame(update)
+
+  return () => editor.off('transaction', update)
+}
+```
+
+Call the returned function in `destroy()` of the NodeView. If the NodeView has a `contentDOM`, add `ignoreMutation()` as in [State](#state). Without it, each new number makes the editor draw the NodeView again, without end.
+
+Never write page numbers or heights into the document. They change with the pages, so your app would save edits that no user made.
+
+To show a value on each page in a header or footer, see [Page numbers](/docs/pages/layout/page-numbers).
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/extension-behavior/custom-nodes/nodeviews-on-pages.md. Change it there: the next sync overwrites edits made here. */}

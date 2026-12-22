@@ -1,0 +1,148 @@
+---
+title: List style menu
+description: Build a dropdown that shows the list style at the cursor and changes it.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: List style menu | Tiptap Number Formats Docs
+  description: Build a dropdown that shows the list style at the cursor and changes it.
+  category: Number formats
+---
+
+<Intro>
+Build a dropdown that shows how the list at the cursor is numbered and lets the user pick another style. The menu needs an editor with `ListNumbering` and the CSS from the [install page](/docs/number-formats/install).
+</Intro>
+
+## Styles
+
+Put the list styles and what the menu does with them in one file:
+
+```ts title="list-styles.ts"
+import type { Editor } from '@tiptap/core'
+import { LIST_LEVELS } from '@tiptap-pro/extension-number-formats'
+import type { ListLevels } from '@tiptap-pro/extension-number-formats'
+
+interface ListStyle {
+  name: string
+  levels: ListLevels | null
+}
+
+export const LIST_STYLES: ListStyle[] = [
+  { name: 'plain', levels: null },
+  ...Object.entries(LIST_LEVELS).map(([name, levels]) => ({ name, levels })),
+]
+
+// The first number of three levels, such as "1. a. i."
+export function labelOf(editor: Editor, { levels }: ListStyle): string {
+  if (levels === null) {
+    return 'Plain'
+  }
+  const { markerOf } = editor.storage.listNumbering
+  return [[1], [1, 1], [1, 1, 1]]
+    .map(counts => markerOf(editor.state.doc, levels, counts))
+    .join(' ')
+}
+
+// Compares the fields in a fixed order, because some databases sort them
+function keyOf(levels: ListLevels | null): string {
+  return JSON.stringify(levels, ['format', 'template', 'start', 'restart'])
+}
+
+// The style at the cursor, or null outside a numbered list
+export function currentStyle(editor: Editor): string | null {
+  const { doc, selection } = editor.state
+  const list = editor.storage.listNumbering.levelsAt(doc, selection.from)
+  if (list === null) {
+    return null
+  }
+  const current = keyOf(list.levels)
+  return LIST_STYLES.find(style => keyOf(style.levels) === current)?.name ?? 'custom'
+}
+
+export function applyStyle(editor: Editor, name: string): void {
+  const style = LIST_STYLES.find(style => style.name === name)
+  if (style) {
+    editor.chain().focus().setListLevels(style.levels).run()
+  }
+}
+```
+
+To offer fewer styles, or [one of your own](/docs/number-formats/guides/own-list-numbers), change `LIST_STYLES`. Leave out `plain` when you set `defaultLevels`, because the editor numbers a list without a style with `defaultLevels`.
+
+## Dropdown
+
+In Vanilla JavaScript, your HTML needs a `<select id="list-style" aria-label="List style"></select>`. In React, render `ListStyleMenu` once `useEditor()` has returned the editor:
+
+```ts tab="Vanilla"
+import { applyStyle, currentStyle, labelOf, LIST_STYLES } from './list-styles'
+
+const select = document.querySelector<HTMLSelectElement>('#list-style')!
+
+const none = new Option('No list', '')
+const custom = new Option('Custom', 'custom')
+none.hidden = true
+custom.hidden = true
+
+const options = LIST_STYLES.map(style => new Option('', style.name))
+select.append(none, custom, ...options)
+
+select.addEventListener('change', () => applyStyle(editor, select.value))
+
+const update = () => {
+  // The labels change when the document stores other formats
+  LIST_STYLES.forEach((style, index) => {
+    options[index].text = labelOf(editor, style)
+  })
+
+  const style = currentStyle(editor)
+  select.value = style ?? ''
+  select.disabled = style === null
+}
+
+editor.on('transaction', update)
+update()
+```
+
+```tsx tab="React"
+import type { Editor } from '@tiptap/react'
+import { useEditorState } from '@tiptap/react'
+
+import { applyStyle, currentStyle, labelOf, LIST_STYLES } from './list-styles'
+
+export function ListStyleMenu({ editor }: { editor: Editor }) {
+  const { style, labels } = useEditorState({
+    editor,
+    selector: ({ editor }) => ({
+      style: currentStyle(editor),
+      // The labels change when the document stores other formats
+      labels: LIST_STYLES.map(item => labelOf(editor, item)),
+    }),
+  })
+
+  return (
+    <select
+      aria-label="List style"
+      value={style ?? ''}
+      disabled={style === null}
+      onChange={event => applyStyle(editor, event.target.value)}
+    >
+      <option value="" hidden>
+        No list
+      </option>
+      <option value="custom" hidden>
+        Custom
+      </option>
+      {LIST_STYLES.map((item, index) => (
+        <option key={item.name} value={item.name}>
+          {labels[index]}
+        </option>
+      ))}
+    </select>
+  )
+}
+```
+
+When the cursor is not in a numbered list, the menu shows "No list" and is disabled. When the list has other levels, for example after [one level was changed](/docs/number-formats/guides/own-list-numbers), the menu shows "Custom". When the user then picks a style, the editor replaces these levels.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-number-formats/docs/guides/list-style-menu.md. Change it there: the next sync overwrites edits made here. */}

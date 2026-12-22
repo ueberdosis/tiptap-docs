@@ -1,0 +1,165 @@
+---
+title: Footnotes in Pages
+description: Put footnotes at the foot of their page, count them from 1 on each page, add endnotes, and list all notes with their numbers.
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Footnotes in Pages | Tiptap Pages Docs
+  description: Put footnotes at the foot of their page, count them from 1 on each page, add endnotes, and list all notes with their numbers.
+  category: Pages
+---
+
+<Intro>
+Add footnotes, which Pages shows at the foot of the page that refers to them, and endnotes at the end of the document.
+</Intro>
+
+<HeaderDemo viewer view="preview" isPro frameworks="React" path="/Extensions/PaginationFootnotes" caption={<>In this demo, add a footnote, then let the footnotes count per page.</>} />
+
+## Add footnotes
+
+Install the [Footnotes extension](/docs/footnotes/overview):
+
+```bash
+npm install @tiptap-pro/extension-footnotes @tiptap-pro/extension-number-formats
+```
+
+Then add it to the extensions of your [editor](/docs/pages/install#first-editor), with the styles that draw the numbers:
+
+```ts
+import { Footnotes, mountFootnoteStyles } from '@tiptap-pro/extension-footnotes'
+import { pageSetup, Pagination } from '@tiptap-pro/extension-pagination'
+import StarterKit from '@tiptap/starter-kit'
+
+// Next.js also runs this file on the server, which has no document
+if (typeof document !== 'undefined') {
+  mountFootnoteStyles(document)
+}
+
+const extensions = [StarterKit, Footnotes, Pagination.configure({ setup: pageSetup('A4') })]
+```
+
+To insert a footnote at the cursor, call this from a button:
+
+```ts
+editor.chain().focus().insertFootnote().run()
+```
+
+The command inserts a number in the text and moves the cursor to the foot of the page, where the user types the note.
+
+Pages does not allow footnotes in a header or footer. When the user pastes text with notes there, the editor pastes the text without its notes.
+
+In a shared document, when two users edit notes at the same moment, some of the edits can be lost. The Footnotes docs list them in [What can get lost](/docs/footnotes/guides/collaboration#what-can-get-lost).
+
+## Endnotes
+
+To insert an endnote, which Pages shows at the end of the document, pass the `placement`:
+
+```ts
+editor.chain().focus().insertFootnote({ placement: 'endnote' }).run()
+```
+
+Pages numbers endnotes i, ii, iii, unless you [choose another format](#numbers).
+
+## Numbers
+
+To count the footnotes from 1 on each page, set `noteNumbering` in the page setup. Pass all three fields:
+
+```ts
+Pagination.configure({
+  setup: pageSetup('A4', {
+    noteNumbering: {
+      footnote: { format: 'decimal', start: 1, restart: 'page' },
+    },
+  }),
+})
+```
+
+- **`restart`** is `'page'`, `'section'`, or `'never'`. To restart in the middle of the document, use `'section'` and start a [section](/docs/pages/layout/sections) there, because `insertNoteNumberingBreak()` does nothing on pages and returns `false`.
+- **`format`** is the name of a [number format](/docs/number-formats/api-reference/built-in-formats) or of [your own](/docs/number-formats/formats/define), such as `'lowerAlpha'` for a, b, c or `'symbols'` for \*, †, ‡.
+
+To number endnotes differently, add an `endnote` entry with the same fields. When the endnotes restart in a document with sections, Pages also moves them to the end of each section.
+
+On pages, Pages ignores the options `footnoteNumbers` and `endnoteNumbers` of the Footnotes extension.
+
+When a document stores its own page setup, Pages ignores `noteNumbering` for that document. To change such a document, or to let the user choose in a toolbar, change each section:
+
+```ts
+import type { Editor } from '@tiptap/core'
+import type { NoteNumberRestart } from '@tiptap-pro/extension-pagination'
+
+function restartFootnotes(editor: Editor, restart: NoteNumberRestart) {
+  editor.storage.pagination.engine?.getSections().forEach(({ setup }, index) => {
+    const { footnote, endnote } = setup.noteNumbering
+
+    editor.commands.setSectionSetup(index, {
+      noteNumbering: { footnote: { ...footnote, restart }, endnote },
+    })
+  })
+}
+
+restartFootnotes(editor, 'page')
+```
+
+## A symbol for one note
+
+To mark a single note with a symbol, put the cursor in the note or next to its number and call:
+
+```ts
+import { footnoteAtSelection } from '@tiptap-pro/extension-footnotes'
+
+const note = footnoteAtSelection(editor.state.selection)
+
+if (note) {
+  editor.commands.setFootnoteMark(note.footnoteId, '*')
+}
+```
+
+Pass `null` to give the note a number again.
+
+## Space in the notes
+
+At the foot of a page, Pages shows notes and their paragraphs without margins, because a margin could push a note off the page. For more space, set the line height or a padding above each further paragraph of a note:
+
+```css
+.tiptap-footnotes-note {
+  line-height: 1.6;
+}
+
+.tiptap-footnotes-note p + p {
+  padding-top: 6px;
+}
+```
+
+## Selections into a note
+
+The document stores all notes after the text. So when the user selects from the text into a note at the foot of a page, the selection can also contain later pages, which the user did not select. When the user then deletes, cuts, types, pastes, or drops over the selection, nothing happens, and the editor shows no message. When the user applies bold or another mark, the editor formats nothing and turns the selection into a cursor at its start. When the user applies a heading or another block format, the editor changes only the paragraph where the selection starts. To change both, select the text and the note one after the other. Cmd+A or Ctrl+A still selects and deletes everything.
+
+## List all notes
+
+To show the notes in a sidebar or an export, read them with the numbers the pages show:
+
+```ts
+import type { Editor } from '@tiptap/core'
+import { footnoteAt, footnoteReferences } from '@tiptap-pro/extension-footnotes'
+
+function listNotes(editor: Editor) {
+  const { engine } = editor.storage.pagination
+
+  if (!engine) {
+    return []
+  }
+
+  const { doc } = engine.getSourceState()
+  const numbers = engine.getNoteNumbers()
+
+  return footnoteReferences(doc).map(({ footnoteId }) => ({
+    number: numbers.get(footnoteId),
+    text: footnoteAt(doc, footnoteId)?.node.textContent,
+  }))
+}
+```
+
+The result is a list such as `[{ number: '1', text: 'Lease of 4 May 2024, page 3' }]`. For a sidebar, call the function in `onChange`, because a number can change when text moves to another page.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination/docs/extension-behavior/footnotes/README.md. Change it there: the next sync overwrites edits made here. */}

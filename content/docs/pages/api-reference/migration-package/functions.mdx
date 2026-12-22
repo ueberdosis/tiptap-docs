@@ -1,0 +1,144 @@
+---
+title: Functions
+description: Functions that find, count and convert documents from Pages v1, with their options, results, errors and warnings.
+keywords:
+  - migrateFromPages
+  - dry run
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Functions | Tiptap Pages Docs
+  description: Functions that find, count and convert documents from Pages v1, with their options, results, errors and warnings.
+  category: Pages
+---
+
+<Intro>
+Find, count and convert documents that your app saved with Pages v1. [Migrate saved documents](/docs/pages/migrate/documents) has the complete script for a database.
+</Intro>
+
+Each function takes a document as the JSON from `editor.getJSON()`. If your app saved HTML, [turn it into JSON first](/docs/pages/migrate/documents#documents-saved-as-html). The functions run in Node.js and in the browser, and do not change what you pass in.
+
+## Find documents from Pages v1
+
+`isLegacyPagesDocument(document)` returns `true` when the document has a page break, a footnote or an endnote from Pages v1:
+
+```ts
+import { isLegacyPagesDocument } from '@tiptap-pro/extension-pagination-migration'
+
+const savedDocument = {
+  type: 'doc',
+  content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Lease agreement' }] },
+    { type: 'pageBreak' },
+    { type: 'paragraph', content: [{ type: 'text', text: '1. Rent' }] },
+  ],
+}
+
+isLegacyPagesDocument(savedDocument) // true
+```
+
+The function does not find a header, footer or page size, because Pages v1 stored them outside the document. If your app saved any of these, use `legacyPagesReport()` instead.
+
+## Count what needs a conversion
+
+`legacyPagesReport()` counts what is in the document and in the data your app saved beside it. Use it to check your data before you convert:
+
+```ts
+import { legacyPagesReport } from '@tiptap-pro/extension-pagination-migration'
+
+const report = legacyPagesReport({
+  document: savedDocument,
+  legacy: { header: '<p>Lease agreement</p>', pageFormat: 'Letter' },
+})
+
+report.needsMigration // true
+report.blockPageBreaks // 1
+report.headers // 1
+```
+
+The options have the type `LegacyPagesReportOptions`:
+
+| Option     | Type                            | Default  | Description                             |
+| ---------- | ------------------------------- | -------- | --------------------------------------- |
+| `document` | `JSONContent`                   | Required | The saved document                      |
+| `legacy`   | [`LegacyPagesData`](/docs/pages/api-reference/migration-package/types) | `{}`     | What your app saved beside the document |
+
+The result is a `LegacyPagesReport`. Its first three fields also have a type of their own, `LegacyNodeCounts`:
+
+| Field                | Type      | Description                                                                    |
+| -------------------- | --------- | ------------------------------------------------------------------------------ |
+| `blockPageBreaks`    | `number`  | Page breaks from Pages v1 in the document                                      |
+| `footnoteReferences` | `number`  | Footnote numbers from Pages v1 in the text                                     |
+| `endnoteReferences`  | `number`  | Endnote numbers from Pages v1 in the text                                      |
+| `headers`            | `number`  | Headers in `legacy` that are [switched on](/docs/pages/api-reference/migration-package/types#switches) and not empty  |
+| `footers`            | `number`  | Footers in `legacy` that are switched on and not empty                         |
+| `footnotes`          | `number`  | Footnote texts in `legacy`                                                     |
+| `endnotes`           | `number`  | Endnote texts in `legacy`                                                      |
+| `hasPageFormat`      | `boolean` | Whether `legacy` has a `pageFormat` or a `pageLayout`                          |
+| `unknownPageFormat`  | `boolean` | Whether `pageFormat` is one that Pages v1 [did not know](/docs/pages/api-reference/migration-package/types#page-size) |
+| `needsMigration`     | `boolean` | Whether a count is above `0` or `hasPageFormat` is `true`                      |
+
+When `needsMigration` is `false`, the editor opens the document without a conversion, but uses the paper size and margins of your new editor. If the document should have the A4 margins of Pages v1, convert it too.
+
+## Convert a document
+
+`migrateFromPages()` returns the converted document as new JSON:
+
+```ts
+import { migrateFromPages } from '@tiptap-pro/extension-pagination-migration'
+
+const migrated = migrateFromPages({
+  document: savedDocument,
+  legacy: {
+    header: 'Lease agreement',
+    footer: 'Page {page} of {total}',
+    pageFormat: 'Letter',
+  },
+  onWarning: warning => console.warn(warning.message),
+})
+```
+
+The options have the type `MigrateFromPagesOptions`:
+
+| Option      | Type                                  | Default  | Description                                                                                                                                                             |
+| ----------- | ------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `document`  | `JSONContent`                         | Required | The saved document                                                                                                                                                      |
+| `legacy`    | [`LegacyPagesData`](/docs/pages/api-reference/migration-package/types)       | `{}`     | What your app saved beside the document. If you leave out headers or note texts, the result does not contain them                                                       |
+| `parseHTML` | `(html: string) => JSONContent`       | None     | Turns a header or footer saved as HTML into JSON. Pass [`generateJSON()`](/docs/pages/migrate/documents#convert-a-document) with your extensions |
+| `schema`    | `Schema`                              | None     | `createSourceSchema(extensions)` with the extensions of your new editor. Without it, the function turns `{page}` into a page number only in paragraphs and headings     |
+| `onWarning` | `(warning: MigrationWarning) => void` | None     | Called for each [warning](#warnings). Without it, the function ignores warnings                                                                                         |
+
+Three of the options also have a type of their own, for a function that passes them on: `ParseHTMLOptions`, `SchemaOptions` and `MigrationWarningOptions`, which contains `onWarning`.
+
+The function does not check whether your new editor can open the result. The [script in the guide](/docs/pages/migrate/documents#convert-a-document) does that before it saves.
+
+### Errors
+
+`migrateFromPages()` throws these errors:
+
+| Message                                                                                                      | What to do                                                          |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `The legacy "header" is HTML. Pass a parseHTML option to migrate it, or save it as JSON.`                    | Pass `parseHTML`. The message names the field that is HTML          |
+| `The schema has no pageNumber node. Build it with createSourceSchema from @tiptap-pro/extension-pagination.` | Create `schema` with `createSourceSchema()`, not with `getSchema()` |
+
+### Warnings
+
+When the function reports a warning, it finishes the conversion, but a part of the result differs from what your app saved. Each `MigrationWarning` has a `code`, a `message` for your logs and the saved `value`:
+
+| Code                  | Type                         | Meaning                                                                                                                    | What to do                                                                  |
+| --------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `unknownPageFormat`   | `UnknownPageFormatWarning`   | Pages v1 did not know the `pageFormat`, so the function takes the page size from `pageLayout` or uses A4                   | Pass a [known name or your own size](/docs/pages/api-reference/migration-package/types#page-format)                |
+| `pageNumberTokenKept` | `PageNumberTokenKeptWarning` | The function leaves a `{page}` or `{total}` as text, because its block, such as a code block, cannot contain a page number | Move it into a paragraph. If the block is a node of your own, pass `schema` |
+
+A `pageNumberTokenKept` warning also contains the `field` of `legacy`, such as `'header'`, and the `nodeType` of the block, such as `'codeBlock'`.
+
+### Convert a document again
+
+When you convert the result a second time, the function changes nothing, even with a corrected `legacy`. To add a header you forgot, convert the original again.
+
+Pass only documents from Pages v1. If you pass a document that your users wrote in the new Pages, the function can give it the A4 paper and margins of Pages v1.
+
+To skip documents you converted before, mark them in your database. When you pass the old `legacy` of a converted document, `legacyPagesReport()` still returns `needsMigration: true`.
+
+{/* Synced from ueberdosis/tiptap-pro packages/extension-pagination-migration/docs/functions.md. Change it there: the next sync overwrites edits made here. */}
