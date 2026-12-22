@@ -78,7 +78,7 @@ function toEstreeAttribute({ type, name, value }: JsxAttribute) {
 }
 
 /**
- * `import { HeaderDemo } …` and `export const headerDemo = <HeaderDemo …/>` with the props of
+ * An aliased import of `HeaderDemo` and `export const headerDemo`, its element with the props of
  * `demo`. The estree is built by hand, since MDX compiles it as it stands.
  */
 function headerDemoExport(demo: Node, fail: (message: string) => never): Node {
@@ -86,7 +86,8 @@ function headerDemoExport(demo: Node, fail: (message: string) => never): Node {
   if (attributes.includes(undefined)) fail('may use only plain props, no spread');
   // The export stands outside the page's content function, where components are not in scope.
   if (attributes.some(usesComponent)) fail('may use only plain HTML tags in props, no components');
-  const identifier = { type: 'Identifier', name: 'HeaderDemo' };
+  // The page may import `HeaderDemo` itself, so this import needs a name of its own.
+  const localName = 'PageHeaderDemo';
   const program = {
     type: 'Program',
     sourceType: 'module',
@@ -96,8 +97,8 @@ function headerDemoExport(demo: Node, fail: (message: string) => never): Node {
         specifiers: [
           {
             type: 'ImportSpecifier',
-            imported: identifier,
-            local: identifier,
+            imported: { type: 'Identifier', name: 'HeaderDemo' },
+            local: { type: 'Identifier', name: localName },
           },
         ],
         source: {
@@ -121,7 +122,7 @@ function headerDemoExport(demo: Node, fail: (message: string) => never): Node {
                 type: 'JSXElement',
                 openingElement: {
                   type: 'JSXOpeningElement',
-                  name: { type: 'JSXIdentifier', name: 'HeaderDemo' },
+                  name: { type: 'JSXIdentifier', name: localName },
                   attributes: [
                     ...attributes,
                     {
