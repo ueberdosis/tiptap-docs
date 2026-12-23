@@ -20,6 +20,7 @@ import { Menu } from '@base-ui/react/menu';
  * - A top-level folder with folders inside has a "Collapse subfolders" or "Expand subfolders"
  *   button in its row (`sidebar-fold.tsx`).
  * - Folders remember their open state for the visit (`sidebar-remember-open.tsx`).
+ * - `Sidebar`: wider in large windows, with a handle to resize it (`sidebar-resize-handle.tsx`).
  */
 import { ScrollArea } from '@base-ui/react/scroll-area';
 import { useTranslations } from '@fuma-translate/react';
@@ -62,6 +63,7 @@ import { cn } from '@/lib/cn';
 import type { TargetFolder } from '@/lib/navigation';
 import { FoldAllButton, FoldAllProvider, FolderState, useFoldDefault } from './sidebar-fold';
 import { FolderKey, useChildKey } from './sidebar-remember-open';
+import { SavedSidebarWidth, SidebarResizeHandle, sidebarWidth } from './sidebar-resize-handle';
 
 /**
  * The transparent border keeps a gap between the fills of neighboring rows.
@@ -102,46 +104,51 @@ export function Sidebar({ className, ...props }: ComponentProps<'aside'>) {
   const { slots } = useSpaciousLayout();
   if (mode !== 'full') return;
   return (
-    <aside
-      id="nd-sidebar"
-      data-collapsed={collapsed}
-      inert={collapsed}
-      className={cn(
-        '[grid-area:sidebar] flex min-h-0 overflow-clip text-sm md:layout:[--fd-sidebar-width:268px] max-md:hidden',
-        collapsed && 'md:layout:[--fd-sidebar-col:--spacing(2)]',
-        className,
-      )}
-      {...props}
-    >
-      <div
+    <>
+      <SavedSidebarWidth />
+      <aside
+        id="nd-sidebar"
+        data-collapsed={collapsed}
+        inert={collapsed}
         className={cn(
-          'flex flex-col shrink-0 w-(--fd-sidebar-width) transition-[opacity,translate] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-          collapsed && '-translate-x-3 opacity-0 rtl:translate-x-3',
+          '[grid-area:sidebar] flex min-h-0 overflow-clip text-sm max-md:hidden',
+          sidebarWidth,
+          collapsed && 'md:layout:[--fd-sidebar-col:--spacing(2)]',
+          className,
         )}
+        {...props}
       >
-        <div className="flex items-center gap-2 h-(--fd-header-height) my-2 ps-5.5 pe-3">
-          <slots.navTitle className="inline-flex items-center gap-2 min-w-0 me-auto text-[0.9375rem] font-semibold" />
-          <SidebarCollapseTrigger
-            className={cn(
-              buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-              'size-8 text-fd-muted-foreground',
-            )}
-          >
-            <SidebarIcon />
-          </SidebarCollapseTrigger>
-        </div>
-        <div className="flex flex-col gap-2 px-3 empty:hidden">
-          <TabsMenu />
-          {slots.searchTrigger && (
-            <slots.searchTrigger.full
-              hideIfDisabled
-              className="h-10 gap-3 rounded-xl ps-[calc(--spacing(2.5)-1px)] pe-2 [&_svg]:shrink-0"
-            />
+        <div
+          className={cn(
+            'flex flex-col shrink-0 w-(--fd-sidebar-width) transition-[opacity,translate] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+            collapsed && '-translate-x-3 opacity-0 rtl:translate-x-3',
           )}
+        >
+          <div className="flex items-center gap-2 h-(--fd-header-height) my-2 ps-5.5 pe-3">
+            <slots.navTitle className="inline-flex items-center gap-2 min-w-0 me-auto text-[0.9375rem] font-semibold" />
+            <SidebarCollapseTrigger
+              className={cn(
+                buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+                'size-8 text-fd-muted-foreground',
+              )}
+            >
+              <SidebarIcon />
+            </SidebarCollapseTrigger>
+          </div>
+          <div className="flex flex-col gap-2 px-3 empty:hidden">
+            <TabsMenu />
+            {slots.searchTrigger && (
+              <slots.searchTrigger.full
+                hideIfDisabled
+                className="h-10 gap-3 rounded-xl ps-[calc(--spacing(2.5)-1px)] pe-2 [&_svg]:shrink-0"
+              />
+            )}
+          </div>
+          <SidebarViewport />
         </div>
-        <SidebarViewport />
-      </div>
-    </aside>
+      </aside>
+      {!collapsed && <SidebarResizeHandle />}
+    </>
   );
 }
 
