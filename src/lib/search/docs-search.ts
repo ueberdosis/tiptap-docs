@@ -13,13 +13,13 @@ const titleOf = (page: DocsPage) => page.data.title ?? basename(page.path, extna
 
 /**
  * Search indexes of the pages of a version, tagged with the version name.
- * Package changelogs are left out. Each keyword of a page is a passage of its own.
+ * Each keyword of a page is a passage of its own.
  */
-function versionIndexes(docs: Docs, tag: VersionName): AdvancedIndex[] {
+function versionIndexes(docs: Docs, tag: VersionName, changelogs: boolean): AdvancedIndex[] {
   const tree = docs.getPageTree();
   return docs
     .getPages()
-    .filter((page) => !isPackageChangelog(page))
+    .filter((page) => changelogs || !isPackageChangelog(page))
     .map((page) => ({
       id: page.url,
       url: page.url,
@@ -51,11 +51,21 @@ const pageKeywords: PageKeywords = new Map(
 const mostKeywords = Math.max(0, ...[...pageKeywords.values()].map((page) => page.keywords.size));
 
 /**
- * The ranked search of both docs versions, built once per server instance.
- * The search dialog and the MCP servers use it. Pass the version as `tag`.
+ * Creates the ranked search of both docs versions. Pass the version as `tag` when searching.
+ * It builds its index right away, so create it once per server instance, not per request.
+ *
+ * `changelogs` adds the package changelogs, which only latest has. The search dialog leaves
+ * them out. The MCP servers include them, since a coding agent wants to know what changed in
+ * which release. They get an index of their own, because more pages in an index shift the
+ * scores of all its pages.
  */
-export const docsSearch = createSearchAPI('advanced', {
-  indexes: [...versionIndexes(source, 'latest'), ...versionIndexes(v2Source, 'v2')],
-  plugins: [createRankingPlugin(pageKeywords)],
-  search: { groupBy: { properties: ['page_id'], maxResult: matchesPerPage + mostKeywords } },
-});
+export function createDocsSearch({ changelogs }: { changelogs: boolean }) {
+  return createSearchAPI('advanced', {
+    indexes: [
+      ...versionIndexes(source, 'latest', changelogs),
+      ...versionIndexes(v2Source, 'v2', changelogs),
+    ],
+    plugins: [createRankingPlugin(pageKeywords)],
+    search: { groupBy: { properties: ['page_id'], maxResult: matchesPerPage + mostKeywords } },
+  });
+}

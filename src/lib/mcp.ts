@@ -2,14 +2,17 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { registerSearchTool, registerSourceTools } from 'fumadocs-core/mcp';
 import type { SearchServer } from 'fumadocs-core/search/server';
 import type { docsLlms } from '@/lib/llms';
-import { docsSearch } from '@/lib/search/docs-search';
+import { createDocsSearch } from '@/lib/search/docs-search';
 import type { DocsSource } from '@/lib/source';
 import { toPageUrl } from '@/lib/to-page-url';
 import type { VersionName } from '@/lib/versions';
 
+const docsSearch = createDocsSearch({ changelogs: true });
+
 /**
  * Read-only MCP route handlers (`list_pages`, `get_page`, `search`) for one docs version.
- * `search` ranks like the search dialog. `get_page` also takes full URLs and `.md` links.
+ * `search` ranks like the search dialog. In latest it also finds the package changelogs.
+ * `get_page` also takes full URLs and `.md` links.
  */
 export function createDocsMcpRoute(
   name: string,
