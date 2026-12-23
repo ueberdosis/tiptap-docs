@@ -122,6 +122,7 @@ export function getMarkdownComponents(version: VersionName): MDXComponents {
     EnterpriseCard: Nothing,
     FeatureCard,
     HeaderDemo: codeDemos[version],
+    HeaderDemoInHeader: codeDemos[version],
     IncidentCard: Card,
     // Content, so the Markdown keeps it as the first paragraph
     Intro: ChildrenOnly,
