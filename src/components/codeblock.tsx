@@ -5,17 +5,12 @@ import { Check, Clipboard } from 'lucide-react';
 import {
   type ComponentProps,
   type CSSProperties,
-  createContext,
   type HTMLAttributes,
   type ReactNode,
   type RefObject,
-  use,
-  useMemo,
   useRef,
 } from 'react';
 import { cn } from '../lib/cn';
-import { mergeRefs } from '../lib/merge-refs';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs/ui';
 import { buttonVariants } from './ui/button';
 
 export interface CodeBlockProps extends Omit<ComponentProps<'figure'>, 'title'> {
@@ -57,11 +52,6 @@ export interface CodeBlockProps extends Omit<ComponentProps<'figure'>, 'title'> 
   Actions?: (props: { className?: string; children?: ReactNode }) => ReactNode;
 }
 
-const TabsContext = createContext<{
-  containerRef: RefObject<HTMLDivElement | null>;
-  nested: boolean;
-} | null>(null);
-
 export function Pre(props: ComponentProps<'pre'>) {
   return (
     <pre {...props} className={cn('min-w-full w-max *:flex *:flex-col', props.className)}>
@@ -81,7 +71,6 @@ export function CodeBlock({
   Actions = (props) => <div {...props} className={cn('empty:hidden', props.className)} />,
   ...props
 }: CodeBlockProps) {
-  const inTab = use(TabsContext) !== null;
   const areaRef = useRef<HTMLDivElement>(null);
   if (allowCopy === 'true') allowCopy = true;
   else if (allowCopy === 'false') allowCopy = false;
@@ -92,7 +81,7 @@ export function CodeBlock({
       {...props}
       tabIndex={-1}
       className={cn(
-        inTab ? 'bg-fd-secondary -mx-px -mb-px last:rounded-b-xl' : 'my-4 bg-fd-card rounded-xl',
+        'my-4 bg-fd-card rounded-xl',
         keepBackground && 'bg-(--shiki-light-bg) dark:bg-(--shiki-dark-bg)',
 
         'shiki relative border not-prose overflow-hidden text-sm',
@@ -196,77 +185,4 @@ function CopyButton({
       </span>
     </button>
   );
-}
-
-export function CodeBlockTabs({ ref, className, ...props }: ComponentProps<typeof Tabs>) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const nested = use(TabsContext) !== null;
-
-  return (
-    <Tabs
-      ref={mergeRefs(containerRef, ref)}
-      {...props}
-      className={(s) =>
-        cn(
-          'bg-fd-card rounded-xl border',
-          !nested && 'my-4',
-          typeof className === 'function' ? className(s) : className,
-        )
-      }
-    >
-      <TabsContext
-        value={useMemo(
-          () => ({
-            containerRef,
-            nested,
-          }),
-          [nested],
-        )}
-      >
-        {props.children}
-      </TabsContext>
-    </Tabs>
-  );
-}
-
-export function CodeBlockTabsList({ className, ...props }: ComponentProps<typeof TabsList>) {
-  return (
-    <TabsList
-      {...props}
-      className={(s) =>
-        cn(
-          'flex flex-row px-2 overflow-x-auto text-fd-muted-foreground',
-          typeof className === 'function' ? className(s) : className,
-        )
-      }
-    >
-      {props.children}
-    </TabsList>
-  );
-}
-
-export function CodeBlockTabsTrigger({
-  children,
-  className,
-  ...props
-}: ComponentProps<typeof TabsTrigger>) {
-  return (
-    <TabsTrigger
-      {...props}
-      className={(s) =>
-        cn(
-          'relative group inline-flex text-sm font-medium text-nowrap items-center transition-colors gap-2 px-2 py-1.5 [&_svg]:size-3.5',
-          s.active ? 'text-fd-primary' : 'hover:text-fd-accent-foreground',
-          typeof className === 'function' ? className(s) : className,
-        )
-      }
-    >
-      <div className="absolute inset-x-2 bottom-0 h-px group-data-active:bg-fd-primary" />
-      {children}
-    </TabsTrigger>
-  );
-}
-
-export function CodeBlockTab(props: ComponentProps<typeof TabsContent>) {
-  return <TabsContent {...props} />;
 }
