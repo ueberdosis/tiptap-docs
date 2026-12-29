@@ -1,0 +1,401 @@
+---
+title: Document profiles API reference
+tags:
+  - type: alpha
+meta:
+  title: Document profiles API reference | Tiptap Collaboration Docs
+  description: REST API endpoints to create, read, and delete document profiles and their versions, and to link documents to them.
+  category: Collaboration
+---
+
+Use these endpoints to manage [document profiles](/docs/collaboration/server-features/document-profiles/overview). They are part of the [REST API](/docs/collaboration/documents/rest-api#access-the-api) of your Document Server, and use the same URL and authentication. The [permissions page](/docs/collaboration/server-features/document-profiles/permissions) explains the actions that a token needs.
+
+| Operation | Method | Endpoint | Permission |
+| --- | --- | --- | --- |
+| [Create a version](#create-a-version) | POST | `/api/document-profiles/:profileName/versions` | `Documents:Profiles:Write` |
+| [List profiles](#list-profiles) | GET | `/api/document-profiles` | `Documents:Profiles:Read` |
+| [Get a profile](#get-a-profile) | GET | `/api/document-profiles/:profileName` | `Documents:Profiles:Read` |
+| [Get a version](#get-a-version) | GET | `/api/document-profiles/:profileName/versions/:version` | `Documents:Profiles:Read` |
+| [Delete a version](#delete-a-version) | DELETE | `/api/document-profiles/:profileName/versions/:version` | `Documents:Profiles:Write` |
+| [Delete a profile](#delete-a-profile) | DELETE | `/api/document-profiles/:profileName` | `Documents:Profiles:Write` |
+| [List the documents of a profile](#list-the-documents-of-a-profile) | GET | `/api/document-profiles/:profileName/documents` | `Documents:Api:All` on `"*"` |
+| [Link a document](#link-a-document) | PUT | `/api/documents/:identifier/document-profile` | `Documents:Profiles:Link` and `Documents:Api:Write` |
+| [Link a new document](#link-a-new-document) | POST | `/api/documents/:identifier?profile=:profileName` | `Documents:Profiles:Link` and `Documents:Api:Write` |
+| [Get the profile of a document](#get-the-profile-of-a-document) | GET | `/api/documents/:identifier/document-profile` | Any permission on the document |
+| [Unlink a document](#unlink-a-document) | DELETE | `/api/documents/:identifier/document-profile` | `Documents:Profiles:Link` and `Documents:Api:Write` |
+
+Every endpoint returns `401` if the token is missing or invalid, and `403` if it doesn't have the permission. Both have a plain text body. Other errors return JSON with an `error` message. Some also have a `code`, which the endpoints below describe.
+
+## Create a version
+
+```bash
+POST /api/document-profiles/:profileName/versions
+```
+
+Creates the next version of a profile. If the profile doesn't exist, this call creates it with version 1.
+
+The profile name can have up to 191 characters: lowercase letters, digits, `-`, and `_`.
+
+The body has a `fields` object with a schema for each field of the document. A field is the part of a document that one editor is bound to, set with the `field` option of the [Collaboration extension](/docs/editor/extensions/functionality/collaboration). It is `default` if you don't set it. Use `*` for every field without its own entry.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `fields` | `object` | Yes | The fields of the document, by name. It needs at least one. |
+| `fields[name].schema` | `object` | Yes | The schema of the field, serialized with [`serializeEditorSchema`](/docs/collaboration/server-features/document-profiles/overview#serialize-the-schema). |
+
+Field names are case-sensitive and can have up to 191 characters. They can't start or end with a space, contain control characters, or start with `__tiptapcollab__`.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/document-profiles/blogpost/versions' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{
+  "fields": {
+    "title": {
+      "schema": {
+        "type": "prosemirror",
+        "typeVersion": 1,
+        "definition": {
+          "topNode": "doc",
+          "nodes": [
+            { "name": "doc", "content": "text*" },
+            { "name": "text" }
+          ],
+          "marks": []
+        }
+      }
+    },
+    "*": {
+      "schema": {
+        "type": "prosemirror",
+        "typeVersion": 1,
+        "definition": {
+          "topNode": "doc",
+          "nodes": [
+            { "name": "paragraph", "content": "inline*", "group": "block" },
+            { "name": "doc", "content": "block+" },
+            { "name": "text", "group": "inline" }
+          ],
+          "marks": [{ "name": "bold" }]
+        }
+      }
+    }
+  }
+}'
+```
+
+**Example response**
+
+```json
+{
+  "profile": "blogpost",
+  "version": 1,
+  "createdAt": "2026-12-29T10:00:00.000Z",
+  "fields": ["*", "title"],
+  "created": true
+}
+```
+
+If a version with the same fields and schemas already exists, the server doesn't create a new one. It returns the existing version with `"created": false`. You can therefore send the schema on every deployment.
+
+The endpoint returns these HTTP statuses:
+
+| Status | Meaning |
+| --- | --- |
+| `201` | The version was created. |
+| `200` | A version with the same fields and schemas already exists. |
+| `400` | The profile name, the body, or a schema is invalid. The `code` says why. |
+| `409` | Another request changed the profile at the same time. Send the request again. |
+| `413` | The body is larger than 1 MiB. |
+
+With status `400`, `code` has one of these values:
+
+| Code | Meaning |
+| --- | --- |
+| `invalid_profile_name` | The profile name has characters that aren't allowed, or is too long. |
+| `invalid_body` | The body isn't valid JSON, or `fields` is missing or empty. |
+| `invalid_field_name` | A field name isn't allowed. |
+| `invalid_field` | A field isn't an object. |
+| `invalid_type`, `missing_property`, `unknown_property` | A property has the wrong type, is missing, or isn't part of the format. |
+| `unknown_schema_type`, `unsupported_type_version` | The `type` of the schema isn't `prosemirror`, or its `typeVersion` isn't `1`. |
+| `duplicate_name` | Two nodes or marks have the same name. |
+| `missing_top_node` | The top node isn't in the list of nodes. |
+| `invalid_text_node` | The `text` node is missing, or it has attributes. |
+| `extra_conflict`, `forbidden_key` | A key in `extra` is a standard property, or a key is `__proto__`. |
+| `required_with_default` | An attribute is required and also has a default value. |
+| `invalid_default` | The default value of an attribute doesn't match its `jsonSchema` or `validate`. |
+| `invalid_json_schema` | The `jsonSchema` of an attribute isn't a valid JSON Schema. |
+| `json_schema_limit` | The `jsonSchema` of an attribute is larger than 16 KB, has more than 16 levels, or uses a keyword that isn't supported. |
+| `schema_too_deep` | The schema has more than 64 levels. |
+| `invalid_prosemirror_schema` | ProseMirror can't build the schema, for example because a content expression names an unknown node. |
+
+## List profiles
+
+```bash
+GET /api/document-profiles
+```
+
+Returns the profiles that the token can read, sorted by name. `latestVersion` is `null` if all versions of the profile were deleted.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/document-profiles' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+**Example response**
+
+```json
+[
+  {
+    "name": "blogpost",
+    "latestVersion": 2,
+    "createdAt": "2026-12-29T10:00:00.000Z",
+    "updatedAt": "2026-12-29T11:00:00.000Z"
+  }
+]
+```
+
+## Get a profile
+
+```bash
+GET /api/document-profiles/:profileName
+```
+
+Returns a profile and its versions, without the schemas. It returns `404` if the profile doesn't exist.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/document-profiles/blogpost' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+**Example response**
+
+```json
+{
+  "name": "blogpost",
+  "createdAt": "2026-12-29T10:00:00.000Z",
+  "updatedAt": "2026-12-29T11:00:00.000Z",
+  "versions": [
+    { "version": 1, "fields": ["*", "title"], "createdAt": "2026-12-29T10:00:00.000Z" },
+    { "version": 2, "fields": ["*", "title"], "createdAt": "2026-12-29T11:00:00.000Z" }
+  ]
+}
+```
+
+## Get a version
+
+```bash
+GET /api/document-profiles/:profileName/versions/:version
+```
+
+Returns a version with its schemas. `version` is a version number, or `latest` for the newest version. You can send the response to [Create a version](#create-a-version) as it is, for example to copy a profile to another server.
+
+It returns `400` if `version` is invalid, and `404` if the profile or the version doesn't exist.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/document-profiles/blogpost/versions/latest' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+**Example response**
+
+```json
+{
+  "profile": "blogpost",
+  "version": 2,
+  "createdAt": "2026-12-29T11:00:00.000Z",
+  "fields": {
+    "*": {
+      "schema": {
+        "type": "prosemirror",
+        "typeVersion": 1,
+        "definition": {
+          "topNode": "doc",
+          "nodes": [
+            { "name": "paragraph", "content": "inline*", "group": "block" },
+            { "name": "doc", "content": "block+" },
+            { "name": "text", "group": "inline" }
+          ],
+          "marks": [{ "name": "bold" }]
+        }
+      }
+    }
+  }
+}
+```
+
+## Delete a version
+
+```bash
+DELETE /api/document-profiles/:profileName/versions/:version
+```
+
+Deletes a version that no document is linked to. `version` must be a number, not `latest`. Version numbers are never used again.
+
+| Status | Meaning |
+| --- | --- |
+| `204` | The version was deleted. |
+| `400` | `version` isn't a positive integer. |
+| `404` | The profile or the version doesn't exist. |
+| `409` | Documents are linked to the version. `documentCount` says how many. If it is `0`, another request is using the profile. Try again in a moment. |
+
+```bash
+curl --location --request DELETE 'https://YOUR_APP_ID.collab.tiptap.cloud/api/document-profiles/blogpost/versions/1' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+## Delete a profile
+
+```bash
+DELETE /api/document-profiles/:profileName
+```
+
+Deletes a profile and all its versions, if no document is linked to any of them.
+
+| Status | Meaning |
+| --- | --- |
+| `204` | The profile was deleted. |
+| `404` | The profile doesn't exist. |
+| `409` | Documents are linked to the profile. `documentCount` says how many. If it is `0`, another request is using the profile. Try again in a moment. |
+
+```bash
+curl --location --request DELETE 'https://YOUR_APP_ID.collab.tiptap.cloud/api/document-profiles/blogpost' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+## List the documents of a profile
+
+```bash
+GET /api/document-profiles/:profileName/documents
+```
+
+Returns the documents that are linked to a profile, in creation order.
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `version` | `number` | — | Only return documents that are linked to this version. |
+| `take` | `number` | `100` | The number of documents to return. |
+| `skip` | `number` | `0` | The number of documents to skip. |
+| `paginated` | `true` | — | Return `{ "data": [...], "total": 123 }` instead of a bare array, where `total` is the number of matching documents. |
+
+It returns `400` if a parameter is invalid, and `404` if the profile doesn't exist.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/document-profiles/blogpost/documents?version=1' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+**Example response**
+
+```json
+[
+  {
+    "name": "post-1",
+    "size": 105,
+    "createdAt": "2026-12-29T10:00:00.000Z",
+    "updatedAt": "2026-12-29T10:30:00.000Z",
+    "version": 1
+  }
+]
+```
+
+## Link a document
+
+```bash
+PUT /api/documents/:identifier/document-profile
+```
+
+Links a document to a version of a profile, or moves it to another version of the same profile. The server doesn't check the content of the document against the schema, and doesn't change it.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `profile` | `string` | Yes | The name of the profile. |
+| `version` | `number` \| `"latest"` | No | The version to link to. Defaults to `latest`, which is the newest version at the time of the request. The document doesn't move when you create another version. |
+
+| Status | Meaning |
+| --- | --- |
+| `200` | The document is linked to the version. |
+| `400` | The body is invalid. |
+| `404` | The document, the profile, or the version doesn't exist. |
+| `409` | The document is linked to another profile. The `code` is `linked_to_other_profile`, and `profile` is the name of that profile. [Unlink the document](#unlink-a-document) first. |
+| `413` | The body is larger than 16 KiB. |
+
+```bash
+curl --location --request PUT 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/post-1/document-profile' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "profile": "blogpost", "version": 2 }'
+```
+
+**Example response**
+
+`previous` is the earlier link of the document, or `null` if it had none.
+
+```json
+{
+  "profile": "blogpost",
+  "version": 2,
+  "previous": { "profile": "blogpost", "version": 1 }
+}
+```
+
+## Link a new document
+
+```bash
+POST /api/documents/:identifier?profile=:profileName
+```
+
+Add `profile` to the [Create a document](/docs/collaboration/documents/rest-api#create-a-document) request to link the new document to the latest version of a profile. Without it, new documents aren't linked to a profile.
+
+If the profile name is invalid, the endpoint returns `400`. If the profile doesn't exist or has no versions, it returns `404`. In both cases, the document isn't created.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/post-2?format=json&profile=blogpost' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "type": "doc", "content": [{ "type": "paragraph" }] }'
+```
+
+## Get the profile of a document
+
+```bash
+GET /api/documents/:identifier/document-profile
+```
+
+Returns the profile and version that a document is linked to. Compare `version` with `latestVersion` to see if there is a newer version. It returns `404` if the document doesn't exist.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/post-1/document-profile' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+**Example response**
+
+```json
+{
+  "profile": "blogpost",
+  "version": 1,
+  "latestVersion": 2,
+  "fields": ["*", "title"],
+  "versionMissing": false
+}
+```
+
+If the document isn't linked, `profile`, `version`, and `latestVersion` are `null`, and `fields` is empty.
+
+`versionMissing` is `true` if the linked version isn't in the database, for example after you restored only part of a backup. Link the document to another version of the same profile, or unlink it.
+
+## Unlink a document
+
+```bash
+DELETE /api/documents/:identifier/document-profile
+```
+
+Removes the link between a document and its profile. The content doesn't change. Afterwards, you can link the document to any profile.
+
+It returns `204`, also if the document wasn't linked, and `404` if the document doesn't exist.
+
+```bash
+curl --location --request DELETE 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/post-1/document-profile' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
