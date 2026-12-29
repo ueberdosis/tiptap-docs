@@ -23,12 +23,20 @@ const editorB = new Editor()
 const docB = editorB.toJSON()
 ```
 
-To compare two documents, the Compare package needs the editor schema. To send the schema over the network, serialize it first:
+To compare two documents, the Compare package needs the editor schema. To send the schema over the network, serialize it with the open source `@tiptap/schema-serialization` library. Install it on the client and on the server:
+
+```bash
+npm install @tiptap/schema-serialization
+```
+
+Update your other `@tiptap` packages to the same version as `@tiptap/schema-serialization`. With some earlier versions of `@tiptap/extension-table`, such as 3.35.3, serializing a schema with tables throws an error.
+
+Then, serialize the schema on the client:
 
 ```ts
-import { serializeSchema } from '@tiptap-pro/compare'
+import { serializeEditorSchema } from '@tiptap/schema-serialization'
 
-const serializedSchema = serializeSchema(editorA.schema)
+const serializedSchema = serializeEditorSchema(editorA)
 
 const response = await fetch('/api/compare', {
   method: 'POST',
@@ -41,11 +49,12 @@ Then, on the server, deserialize the schema and compare the two documents using 
 The [`compareDocuments`](/docs/compare/api-reference/utilities#comparedocuments) utility returns a [`Changeset`](/docs/compare/api-reference/utilities#changeset). A `Changeset` contains two documents and a list of `Change` objects that describe their differences. A `Changeset` is JSON-serializable, so you can store its JSON representation in your database or send it to the client for display.
 
 ```ts
-import { compareDocuments, deserializeSchema } from '@tiptap-pro/compare'
+import { compareDocuments } from '@tiptap-pro/compare'
+import { deserializeSchema } from '@tiptap/schema-serialization'
 
 export async function POST(request: Request) {
   const { docA, docB, schema: serializedSchema } = await request.json()
-  const schema = deserializeSchema(serializedSchema)
+  const { schema } = deserializeSchema(serializedSchema)
   const changeset = compareDocuments({ schema, docA, docB })
   const changesetJSON = changeset.toJSON()
 
@@ -69,6 +78,54 @@ diffEditor.commands.displayChangeset({ changeset })
 ```
 
 There is also a [`compareVersions` utility](/docs/compare/api-reference/utilities#compareversions) that allows you to compare two versions on the server.
+
+## Migrate from the deprecated schema utilities
+
+The `serializeSchema` and `deserializeSchema` utilities of `@tiptap-pro/compare` are deprecated. They still work, but use `@tiptap/schema-serialization` instead.
+
+<Callout title="The formats are not compatible" type="warning">
+  The functions have the same names in both packages, but the JSON formats are different. A schema
+  serialized with one package can't be deserialized with the other.
+</Callout>
+
+1. On the client, serialize the schema with `serializeEditorSchema`. If you have a schema but no editor, use `serializeSchema(schema, additionalData)` from the new library. A ProseMirror schema doesn't contain the `jsonSchema` of its attributes, so pass them in `additionalData`. For example, the `colwidth` attribute of table cells and table headers needs its `jsonSchema`.
+
+   ```ts
+   // Before
+   import { serializeSchema } from '@tiptap-pro/compare'
+
+   const serializedSchema = serializeSchema(editor.schema)
+
+   // After
+   import { serializeEditorSchema } from '@tiptap/schema-serialization'
+
+   const serializedSchema = serializeEditorSchema(editor)
+   ```
+
+2. On the server, deserialize the schema with the new library. The new `deserializeSchema` returns an object, `{ schema, additionalData }`, not the schema itself. `additionalData` has the metadata and attribute JSON Schemas, which a ProseMirror schema can't store. `compareDocuments` doesn't need it. To serialize the schema again, pass it to `serializeSchema(schema, additionalData)`.
+
+   ```ts
+   // Before
+   import { deserializeSchema } from '@tiptap-pro/compare'
+
+   const schema = deserializeSchema(serializedSchema)
+
+   // After
+   import { deserializeSchema } from '@tiptap/schema-serialization'
+
+   const { schema } = deserializeSchema(serializedSchema)
+   ```
+
+3. Deploy both changes together, so the client and the server use the same format.
+4. If you stored serialized schemas, for example in a database, serialize them again from the editor with the new library and replace the stored ones. Stored documents and changesets don't change.
+
+The new library is stricter. Serialization throws an error when:
+
+- An attribute has a `validate` function and no `jsonSchema`. The deprecated `serializeSchema` removes the function without an error.
+- A default attribute value is not JSON, or doesn't match the attribute's `jsonSchema`. Without a `jsonSchema`, it must match the `validate` string.
+- An extension adds a custom field to the node or mark schema, and its value is not JSON. Standard functions such as `toDOM` and `parseDOM` are left out without an error.
+
+An attribute default or a custom field can be `undefined`, but `undefined` inside an object or array throws an error.
 
 ## Performance recommendations
 
