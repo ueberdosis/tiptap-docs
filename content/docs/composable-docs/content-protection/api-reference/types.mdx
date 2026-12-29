@@ -5,11 +5,11 @@ tags:
   - type: restricted
 meta:
   title: Types | Tiptap Content Protection Docs
-  description: Permission results, diagnostics, events and readable content types.
+  description: Permission results, diagnostics and event types.
   category: Composable Docs
 ---
 
-Types exported by `@tiptap-pro/extension-content-protection`. See also [policy types](/docs/composable-docs/content-protection/api-reference/policy) and [redaction types](/docs/composable-docs/content-protection/api-reference/rendering).
+Types exported by `@tiptap-pro/extension-content-protection`. See also [policy types](/docs/composable-docs/content-protection/api-reference/policy).
 
 ## `PolicyDocumentOptions`
 
@@ -27,7 +27,7 @@ One configuration or input error.
 ### Properties
 
 - `path` (`string`): Location of the invalid value.
-- `code` (`'invalidFormat' | 'unsupportedVersion' | 'duplicateRuleId' | 'unknownNodeType' | 'unknownMarkType' | 'unknownAttribute'`): Error category.
+- `code` (`'invalidFormat' | 'unsupportedVersion' | 'duplicateRuleId' | 'unknownNodeType' | 'unknownMarkType' | 'unknownAttribute'`): Error category. Version 2 policies only have the first two.
 - `message` (`string`): Human-readable explanation.
 
 ## `ProtectionConfigurationError`
@@ -58,15 +58,14 @@ The mutation being checked.
 | ----------------------- | --------------------------------- |
 | `'insertNode'`          | Insert a Node.                    |
 | `'removeNode'`          | Remove a Node.                    |
-| `'changeNodeType'`      | Change a Node's type.             |
-| `'moveNode'`            | Move a Node.                      |
-| `'changeChildren'`      | Change the direct child sequence. |
 | `'insertText'`          | Insert text.                      |
 | `'removeText'`          | Remove text.                      |
 | `'changeAttribute'`     | Change a Node attribute.          |
 | `'addMark'`             | Add a Mark.                       |
 | `'removeMark'`          | Remove a Mark.                    |
 | `'changeMarkAttribute'` | Change a Mark attribute.          |
+
+Changing a Node's type and moving a Node are reported as `'removeNode'` and `'insertNode'`. The type also has the values `'changeNodeType'`, `'moveNode'` and `'changeChildren'`, which version 2 policies never report.
 
 ## `ProtectionOperation`
 
@@ -83,14 +82,14 @@ Describes an affected part of the document without including its content.
 
 ## `PermissionDecision`
 
-Result of resolving one permission.
+Whether something can be edited, and the rules behind the decision.
 
 ### Properties
 
-- `allowed` (`boolean`): Whether the permission is granted.
-- `ruleIds` (`string[]`): IDs of winning rules that have IDs, in declaration order.
-- `ruleIndexes` (`number[]`): Zero-based indexes of winning rules, including anonymous rules.
-- `reasons` (`string[]`): Winning rules' reasons in declaration order; absent reasons are omitted.
+- `allowed` (`boolean`): Whether the edit is allowed.
+- `ruleIndexes` (`number[]`): Zero-based positions in `rules`. If allowed, the `allow` rules that cover the edit. If not, the `except` rules that lock it. Empty when no `allow` covers it.
+- `ruleIds` (`string[]`): Always empty, because version 2 rules have no IDs.
+- `reasons` (`string[]`): Always empty, because version 2 rules have no reasons.
 
 ## `ProtectionViolation`
 
@@ -98,11 +97,11 @@ One reason a transaction is refused.
 
 ### Properties
 
-- `code` (`'editDenied' | 'readDenied' | 'unsupportedStep'`): Refusal category.
-- `operation` (`ProtectionOperation | null`): Denied operation; `null` for an unsupported Step.
-- `ruleIds` (`string[]`): Winning rule IDs, when supplied.
-- `ruleIndexes` (`number[]`): Zero-based winning rule indexes.
-- `reasons` (`string[]`): Matching refusal explanations.
+- `code` (`'editDenied' | 'unsupportedStep'`): Always `'editDenied'` with version 2 policies.
+- `operation` (`ProtectionOperation | null`): Denied operation. Never `null` with version 2 policies.
+- `ruleIndexes` (`number[]`): Zero-based positions of the `except` rules that lock the change. Empty when no `allow` covers it.
+- `ruleIds` (`string[]`): Always empty.
+- `reasons` (`string[]`): Always empty.
 
 ## `ProtectionCheck`
 
@@ -125,10 +124,9 @@ Aggregate permissions for a range. A region with editable text but protected att
 
 ### Properties
 
-- `read` (`'all' | 'some' | 'none'`): How much of the range is readable.
 - `edit` (`'all' | 'some' | 'none'`): Whether all, some or no evaluated edits are permitted.
-- `ruleIds` (`string[]`): Contributing rule IDs, when supplied.
-- `ruleIndexes` (`number[]`): Zero-based contributing rule indexes.
+- `ruleIndexes` (`number[]`): Zero-based positions of the rules that select something in the range or around it.
+- `ruleIds` (`string[]`): Always empty.
 
 ## `ProtectionSubject`
 
@@ -141,18 +139,29 @@ An existing target to explain, discriminated by `target`.
 | `'mark'`, `'markType'`, `'markContent'`               | `from` (`number`), `to` (`number`): Marked range. `type` (`string`): Mark name.                                    |
 | `'markAttribute'`                                     | `from` (`number`), `to` (`number`): Marked range. `type` (`string`): Mark name. `name` (`string`): Attribute name. |
 
+What each target explains:
+
+| `target`                      | Edit                                                                                         |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| `'nodeContent'`, `'children'` | Change what's inside the Node.                                                               |
+| `'nodeType'`                  | Remove the Node, also to change its type. Content inside it can still be locked.             |
+| `'attribute'`                 | Change the attribute of the Node as it is now. A new value can still be refused.             |
+| `'node'`                      | All of the above, for every attribute.                                                       |
+| `'markContent'`               | Change the marked text.                                                                      |
+| `'markType'`                  | Remove the Mark.                                                                             |
+| `'markAttribute'`             | Change the attribute of the Mark.                                                            |
+| `'mark'`                      | All of the above, for every attribute.                                                       |
+
 The named Mark must cover the entire range. Invalid positions, absent Marks and unknown attribute names throw `ProtectionInputError`.
 
 ## `ProtectionExplanation`
 
-Permission decisions for one subject.
+Edit permission for one subject.
 
 ### Properties
 
 - `subject` (`ProtectionSubject`): The inspected target.
-- `read` (`PermissionDecision | null`): Read decision; `null` for `children`.
-- `edit` (`PermissionDecision`): Effective edit decision, including read restrictions.
-- `concealedBy` (`string[]`): IDs of enclosing read-deny rules that conceal this target. Anonymous rules have no ID to include.
+- `edit` (`PermissionDecision`): The edit decision.
 
 ## `PolicyUpdate`
 
@@ -165,7 +174,7 @@ An installed policy change.
 
 ## `ContentProtectionRejectedEvent`
 
-Extends `ProtectionRejection` with `editor` (`Editor`): the editor that refused the transaction. Contains diagnostics, not the transaction or hidden content.
+Extends `ProtectionRejection` with `editor` (`Editor`): the editor that refused the transaction. Contains diagnostics, not the transaction.
 
 ## `ContentProtectionPolicyUpdateEvent`
 
@@ -177,44 +186,3 @@ Extends `PolicyUpdate` with `editor` (`Editor`): the editor whose policy changed
 
 - `editor` (`Editor`): The editor that rejected the policy update.
 - `issues` (`PolicyIssue[]`): Configuration diagnostics.
-
-## `ReadableMark`
-
-A visible Mark in a readable projection.
-
-### Properties
-
-- `type` (`string`): Mark type name.
-- `attrs?` (`Record<string, JsonValue>`): Visible Mark attributes.
-
-## `ReadableNode`
-
-A presentation-tree entry, discriminated by `kind`. This is not a Tiptap JSON Node.
-
-### `kind: 'node'`
-
-- `type` (`string`): Visible Node type or a projection wrapper for partially concealed content.
-- `attrs?` (`Record<string, JsonValue>`): Visible Node attributes.
-- `marks?` (`ReadableMark[]`): Visible Marks.
-- `content` (`ReadableNode[]`): Readable children.
-
-### `kind: 'text'`
-
-- `text` (`string`): Visible text.
-- `marks` (`ReadableMark[]`): Visible Marks.
-
-### `kind: 'redacted'`
-
-- `inline` (`boolean`): Whether the placeholder occupies an inline position.
-- `label` (`string`): Neutral replacement text, supplied through `redactionText`.
-
-Redacted entries contain no original type, ID, attributes, Marks, text or content length.
-
-## `ReadableContent`
-
-Output from [`getReadableContent`](/docs/composable-docs/content-protection/api-reference/utilities#getreadablecontent).
-
-### Properties
-
-- `content` (`ReadableNode[]`): Presentation tree, retaining partial ancestor wrappers where needed.
-- `text` (`string`): Plain-text representation of that tree.
