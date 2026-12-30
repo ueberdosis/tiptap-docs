@@ -1,0 +1,193 @@
+---
+title: Migrate to version 2
+tags:
+  - type: alpha
+  - type: restricted
+meta:
+  title: Migrate to version 2 | Tiptap Content Protection Docs
+  description: Rewrite version 1 content protection policies in the version 2 format.
+  category: Composable Docs
+---
+
+Content Protection 0.2.0 and later only accept policies in [version 2](/docs/composable-docs/content-protection/api-reference/policy) of the format. This guide shows how to rewrite [version 1](/docs/composable-docs/content-protection/api-reference/policy-version-1) policies.
+
+Version 1 policies are rejected with the issue code `unsupportedVersion`:
+
+- A version 1 policy in `ContentProtection.configure({ policy })` throws a [`ProtectionConfigurationError`](/docs/composable-docs/content-protection/api-reference/types#protectionconfigurationerror) when the editor is created.
+- [`setContentProtectionPolicy`](/docs/composable-docs/content-protection/api-reference/commands#setcontentprotectionpolicy) returns `false` and keeps the current policy.
+
+If you use [`createSlotFillingPolicy`](/docs/composable-docs/slots/api-reference/utilities#createslotfillingpolicy), update the Slots package at the same time. It then returns a version 2 policy:
+
+- Rewrite your own rules that you add to this policy.
+- Remove the options `documentType` and `ruleIdPrefix`. They no longer exist.
+- Replace the type `SlotFillingNodeMatch` with `SlotFillingNodeSelector`.
+
+## Hidden content becomes visible
+
+<Callout title="Hiding content is not supported" type="warning">
+  Version 2 has no read permissions. Content that you hide with `permissions: { read: false }` becomes
+  visible when you upgrade. To keep content from a user, don't send it to their browser.
+</Callout>
+
+These APIs were removed:
+
+| Removed                                                                                                       | Where                                           |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `getReadableContent`                                                                                          | Utilities                                       |
+| `ReadableContent`, `ReadableNode`, `ReadableMark`, `RedactionRenderer`, `RedactionView`, `RedactionViewProps` | Types                                           |
+| `redactionText`, `renderRedaction`                                                                            | Extension options                               |
+| `isReadable`                                                                                                  | Storage                                         |
+| `read`                                                                                                        | `PermissionSummary` and `ProtectionExplanation` |
+| `concealedBy`                                                                                                 | `ProtectionExplanation`                         |
+| `readDenied`                                                                                                  | `code` of `ProtectionViolation`                 |
+
+## Other removed APIs
+
+Version 2 doesn't use these any more:
+
+| Removed                                                                                 | Where                                                                  |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `ruleIds`, `reasons`                                                                    | Results. Rules have no IDs and reasons, use `ruleIndexes`              |
+| `duplicateRuleId`, `unknownNodeType`, `unknownMarkType`, `unknownAttribute`             | `code` of `PolicyIssue`                                                |
+| `unsupportedStep`, and `null` as `operation`                                            | `ProtectionViolation`                                                  |
+| `changeNodeType`, `moveNode`, `changeChildren`                                          | `ProtectionOperationKind`. Reported as `removeNode` and `insertNode`   |
+| `children`                                                                              | `target` of `ProtectionSubject`. Use `nodeContent`                     |
+| `schema`                                                                                | Option of `validateContentProtectionPolicy`. It had no effect any more |
+| `PolicyDocumentOptions`                                                                 | Types                                                                  |
+| `NodeMatch`, `MarkMatch`, `AttributePredicate`, `SingleProtectionSelector`, `JsonValue` | Types of the version 1 format                                          |
+
+## Start with what users can do
+
+The two versions have opposite defaults:
+
+|                         | Version 1                                         | Version 2            |
+| ----------------------- | ------------------------------------------------- | -------------------- |
+| No rule covers a change | Allowed                                           | Rejected             |
+| Empty `rules`           | Everything is allowed                             | Nothing is allowed   |
+| Rules contradict        | The higher `priority` wins. If equal, the denial  | `except` always wins |
+
+### If your policy only denies edits
+
+Start with a rule that allows everything, and turn each denial into an `except`.
+
+Version 1:
+
+```ts
+const policy = {
+  version: 1,
+  rules: [
+    {
+      selector: { target: 'node', node: { types: ['heading'] } },
+      permissions: { edit: false },
+    },
+  ],
+}
+```
+
+Version 2:
+
+```ts
+const policy = {
+  version: 2,
+  rules: [
+    { allow: ['*'], node: '*' },
+    { except: ['*'], node: { type: 'heading' } },
+  ],
+} satisfies ContentProtectionPolicy
+```
+
+### If your policy denies everything and allows some parts
+
+Leave out the denial for the document, and turn each allowance into an `allow`.
+
+Version 1:
+
+```ts
+const policy = {
+  version: 1,
+  rules: [
+    {
+      selector: { target: 'nodeContent', node: { types: ['doc'] } },
+      permissions: { edit: false },
+    },
+    {
+      priority: 10,
+      selector: { target: 'nodeContent', node: { types: ['blockquote'] } },
+      permissions: { edit: true },
+    },
+  ],
+}
+```
+
+Version 2:
+
+```ts
+const policy = {
+  version: 2,
+  rules: [{ allow: ['Content:Edit'], node: { type: 'blockquote' } }],
+} satisfies ContentProtectionPolicy
+```
+
+### If your policy allows something inside a denied part
+
+In version 1, a higher `priority` could open a part of a denied Node, for example the paragraphs in a locked blockquote. In version 2, an `except` for `Content:Edit` or `*` locks everything inside the Node, and no `allow` can open it again.
+
+Lock less instead. List what users can edit, and leave out the rest. No `except` is needed for what no rule allows:
+
+```ts
+const policy = {
+  version: 2,
+  rules: [
+    // Paragraphs can be edited everywhere, also in blockquotes. Nothing else can be edited.
+    { allow: ['Content:Edit'], node: { type: 'paragraph' } },
+  ],
+} satisfies ContentProtectionPolicy
+```
+
+If users can edit most of the document, put the `except` on the inner Nodes that must stay locked. Set an attribute on them if their type alone doesn't tell them apart.
+
+## Replace targets with actions
+
+| Version 1 `target` | Version 2 actions                                                       |
+| ------------------ | ----------------------------------------------------------------------- |
+| `node`             | `*` on the Node                                                         |
+| `nodeContent`      | `Content:Edit` on the Node                                              |
+| `nodeType`         | `Node:Insert` and `Node:Delete` on the Node                             |
+| `attribute`        | `Attrs:Edit` on the Node, or `{ action: 'Attrs:Edit', attrs: names }`   |
+| `children`         | No exact equivalent. See below                                          |
+| `mark`             | `*` on the Mark                                                         |
+| `markContent`      | `*` on the Mark. It also covered the attributes                         |
+| `markType`         | `Mark:Insert` and `Mark:Delete` on the Mark                             |
+| `markAttribute`    | `{ action: 'Attrs:Edit', attrs: names }` on the Mark                    |
+
+A list of targets becomes a list of actions.
+
+In version 1, `children` protected the direct children of one Node. Version 2 rules select the children themselves: `Node:Insert` and `Node:Delete` on a child type lock these Nodes everywhere in the document, and a Node that contains them can't be removed either. To limit the rule to some Nodes, set an attribute on the children and select them by it.
+
+With such an attribute, users can still add other Nodes between the children. They can also exchange the content of two children of the same type, which has the same effect as changing their order. If the sequence must not change, don't allow `Node:Insert` or `Content:Edit` there.
+
+## Replace selectors
+
+| Version 1                                                         | Version 2                                                              |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `node: {}`                                                        | `node: '*'`                                                            |
+| `node: { types: ['heading'] }`                                    | `node: { type: 'heading' }`                                            |
+| `attributes: [{ name: 'level', operator: 'eq', value: 1 }]`       | `attrs: { level: 1 }`                                                  |
+| `attributes: [{ name: 'level', operator: 'in', values: [1, 2] }]` | `attrs: { level: [1, 2] }`                                             |
+| `attributes: [{ name: 'locked', operator: 'exists' }]`            | Not available. List the values                                         |
+| `within`                                                          | Not available. Select by an attribute that you set on the inner Nodes  |
+| `types: ['doc']`                                                  | Not available. See below                                               |
+| `id`, `reason`, `priority`                                        | Not available. Results name rules by their position, in `ruleIndexes`  |
+
+To lock or allow all of a document, use `'*'` for both the actions and the Nodes: `{ except: ['*'], node: '*' }` or `{ allow: ['*'], node: '*' }`. Add a `field` for one field only. `Content:Edit` with `node: '*'` isn't enough, because it doesn't cover adding, removing and changing the Nodes at the top of the document.
+
+## Check these differences
+
+- **Attributes that decide about a lock can't be changed.** If an `except` selects `{ attrs: { locked: true } }`, users with this policy can't change `locked`. Give users who may lock and unlock content a policy without this `except`.
+- **A locked attribute also locks adding and removing.** In version 1, users could remove a heading with a locked `level`. In version 2, only headings with the default level can be added and removed. For a Mark, an `except` for `Content:Edit` does the same.
+- **What's inside a new Node needs permission, too.**
+- **Attribute values are compared as strings.** `1` also matches `'1'`. You can't select object and array values.
+- **Unknown type and attribute names aren't an error.** They match nothing.
+- **Results have no `ruleIds` and `reasons`.** Use `ruleIndexes`, and keep your own messages for each rule in your application.
+
+Test each policy with a real document. Check that a locked change is rejected, and that an allowed one isn't. You can use [`checkContentProtectionTransaction`](/docs/composable-docs/content-protection/api-reference/utilities#checkcontentprotectiontransaction) for this. It uses the rules for the field `default`. To test rules for another field, use [`checkProtectedTransaction`](/docs/composable-docs/content-protection/api-reference/utilities#checkprotectedtransaction) in an editor that shows this field.
