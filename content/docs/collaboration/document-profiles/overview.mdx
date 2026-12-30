@@ -2,62 +2,70 @@
 title: Document profiles
 keywords: [server schema, schema serialization]
 tags:
+  - type: restricted
+    label: Early preview
   - type: alpha
 meta:
   title: Document profiles | Tiptap Collaboration Docs
-  description: Store the schema of your documents on the Document Server, version it, and move your documents to a new version one by one.
+  description: Store your documents' schema on the Document Server and enable advanced server-side functionality
   category: Collaboration
 ---
 
-With document profiles, the Document Server understands the schema and the rules of your documents, such as which nodes, marks, and attributes they can contain. This is what lets you edit documents on the server and use advanced server-side Tiptap functionality.
+With document profiles, the Document Server understands how the document works. This unlocks advanced server functionality, like content protection and editing documents on the server.
 
-Create one profile for each type of document in your app, for example `blogpost` or `contract`. Then link each document to its profile.
-
-<Callout title="Documents are not validated yet" type="warning">
-  The server checks that the schema itself is valid. It doesn't check your documents against the schema, so make sure that their content fits before you link them.
-</Callout>
+A document profile is a type or category of documents that all have the same schema. This allows the server to understand what nodes and marks a document can contain. Create one profile for each type of document in your app, for example `blogpost` or `contract`. Then, link each document to its profile.
 
 ## Serialize the schema
 
-Install the open source `@tiptap/schema-serialization` library, and update `@tiptap/core`, `@tiptap/pm`, and your Tiptap extensions to the same version:
+Install the open source `@tiptap/schema-serialization` library.
 
 ```bash
 npm install @tiptap/schema-serialization
 ```
 
-Then convert the schema of your editor to JSON:
+Then convert the [schema](/docs/editor/core-concepts/schema) of your editor to JSON:
 
 ```ts
+import { Editor } from '@tiptap/core'
 import { serializeEditorSchema } from '@tiptap/schema-serialization'
+import StarterKit from '@tiptap/starter-kit'
+
+const editor = new Editor({
+  // Use the same extensions as in your app
+  extensions: [StarterKit],
+})
 
 const schema = serializeEditorSchema(editor)
 ```
 
-If an attribute has a `validate` function, also give it a `jsonSchema`. Functions can't be converted to JSON, so serialization throws an error without it.
-
 ## Create a document profile
 
-Send the serialized schema to your backend, and create the first version of the profile from there. This also creates the profile:
+In the server or in a CI/CD script, send the serialized schema to the Document Server to create a new document profile.
 
-```ts
-const response = await fetch(
-  'https://YOUR_APP_ID.collab.tiptap.cloud/api/document-profiles/blogpost/versions',
-  {
-    method: 'POST',
-    headers: {
-      Authorization: 'Bearer YOUR_JWT',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ fields: { '*': { schema } } }),
-  },
-)
-
-const { version } = await response.json() // 1
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/document-profiles/blogpost/versions' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "fields": { "*": { "schema": SERIALIZED_SCHEMA } } }'
 ```
 
-Replace `YOUR_APP_ID` with your [document server ID](https://cloud.tiptap.dev/v2/configuration/document-server) and `YOUR_JWT` with a token that has the [permissions for document profiles](/docs/collaboration/document-profiles/permissions). Keep this token on your server.
+**Example response**
 
-The `*` applies the schema to every field of the document. If your document has several editors with different schemas, [send one schema for each field](/docs/collaboration/document-profiles/api-reference#create-a-version).
+```json
+{
+  "profile": "blogpost",
+  "version": 1,
+  "createdAt": "2026-12-29T10:00:00.000Z",
+  "fields": ["*"],
+  "created": true
+}
+```
+
+Document profiles are versioned. This API call will create the first version.
+
+Replace `YOUR_APP_ID` with your [document server ID](https://cloud.tiptap.dev/v2/configuration/document-server) and `YOUR_JWT` with a token that has the [permissions to manage document profiles](/docs/collaboration/document-profiles/permissions). Keep this token on your server. Replace `SERIALIZED_SCHEMA` with the JSON from the previous step.
+
+The `*` applies the schema to every field of the document. If your document has many collaborative fields, where each field has a different document with a different schema, [send one schema for each field](/docs/collaboration/document-profiles/api-reference#create-a-version).
 
 ## Link a document to the profile
 
@@ -74,15 +82,39 @@ To link a new document when you create it, add [`profile`](/docs/collaboration/d
 
 ## Update the schema
 
-Document profiles are versioned. A version never changes after you create it, so a new schema doesn't affect the documents that are linked to an earlier version. You move them to the new version one by one, when each document is ready.
+Document profiles are versioned. Versions are immutable. To update the schema, create a new document profile version and migrate your documents to the new version.
 
-1. Serialize the new schema and send it to the same endpoint as before. The server creates version 2.
-2. [List the documents](/docs/collaboration/document-profiles/api-reference#list-the-documents-of-a-profile) that are still on version 1. You get up to 100 at a time. Moved documents leave the list, so repeat the same request without `skip` until it is empty.
+1. Serialize the new schema and send it to the `POST /api/document-profiles/blogpost/versions` endpoint. The server creates version 2. Documents stay on version 1 until you migrate them.
+2. [List the documents](/docs/collaboration/document-profiles/api-reference#list-the-documents-of-a-profile) that are on version 1.
 3. Make the content of a document fit the new schema. If the new schema only adds nodes, marks, or optional attributes, the content already fits. If it removes, renames, or restricts something, [update the content](/docs/collaboration/documents/content-injection#update-via-json) first.
-4. Link the document to version 2, with the same request as above. Then continue with the next document.
+4. Link the document to version 2 with the `PUT /api/documents/DOCUMENT_NAME/document-profile` endpoint. This only changes the link, not the content.
 
-<Callout title="Linking doesn't change the content" type="warning">
-  Moving a document to another version only changes its link. The server doesn't convert the content. If you move the document back to version 1, its content stays as it is too.
-</Callout>
+## Custom editor extensions
 
-Editors still use the schema of their own extensions, and by default they remove content that this schema doesn't allow. Update your editor and your documents together. See [Schema management](/docs/collaboration/getting-started/overview#schema-management).
+If your editor has [custom extensions](/docs/editor/extensions/custom-extensions), set them up so that they are compatible with document profiles:
+
+If node or mark attributes have a `validate` function, provide a `jsonSchema` property with a [JSON Schema object](https://json-schema.org/) that validates the attribute value. This is because functions are not JSON-serializable.
+
+```ts
+import { Node } from '@tiptap/core'
+
+const Rating = Node.create({
+  name: 'rating',
+  group: 'block',
+  atom: true,
+
+  addAttributes() {
+    return {
+      stars: {
+        default: 1,
+        validate: (value) => {
+          if (!Number.isInteger(value) || value < 1 || value > 5) {
+            throw new RangeError('stars must be an integer from 1 to 5')
+          }
+        },
+        jsonSchema: { type: 'integer', minimum: 1, maximum: 5 },
+      },
+    }
+  },
+})
+```
