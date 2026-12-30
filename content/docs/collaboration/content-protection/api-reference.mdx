@@ -1,0 +1,265 @@
+---
+title: Content protection API reference
+tags:
+  - type: restricted
+  - type: alpha
+meta:
+  title: Content protection API reference | Tiptap Collaboration Docs
+  description: REST API endpoints to create, read, and delete content protection policies, and to assign them to documents and user groups.
+  category: Collaboration
+---
+
+Use these endpoints to manage [content protection](/docs/collaboration/content-protection/overview). They are part of the [REST API](/docs/collaboration/documents/rest-api#access-the-api) of your Document Server, and use the same URL and authentication. The [permissions page](/docs/collaboration/content-protection/permissions) explains the actions that a token needs.
+
+| Operation | Method | Endpoint | Permission |
+| --- | --- | --- | --- |
+| [Create or replace a policy](#create-or-replace-a-policy) | PUT | `/api/content-protection/policies/:policyName` | `Documents:Api:ContentProtection:Write` |
+| [List policies](#list-policies) | GET | `/api/content-protection/policies` | `Documents:Api:ContentProtection:Read` |
+| [Get a policy](#get-a-policy) | GET | `/api/content-protection/policies/:policyName` | `Documents:Api:ContentProtection:Read` |
+| [Delete a policy](#delete-a-policy) | DELETE | `/api/content-protection/policies/:policyName` | `Documents:Api:ContentProtection:Write` |
+| [Assign the default policy](#assign-the-default-policy) | PUT | `/api/documents/:identifier/content-protection/default` | `Documents:Api:ContentProtection:Write` |
+| [Assign a policy to a group](#assign-a-policy-to-a-group) | PUT | `/api/documents/:identifier/content-protection/groups/:group` | `Documents:Api:ContentProtection:Write` |
+| [Get the policies of a document](#get-the-policies-of-a-document) | GET | `/api/documents/:identifier/content-protection` | `Documents:Api:ContentProtection:Read` |
+| [Remove the default policy](#remove-the-default-policy) | DELETE | `/api/documents/:identifier/content-protection/default` | `Documents:Api:ContentProtection:Write` |
+| [Remove the policy of a group](#remove-the-policy-of-a-group) | DELETE | `/api/documents/:identifier/content-protection/groups/:group` | `Documents:Api:ContentProtection:Write` |
+
+Every endpoint returns `401` if the token is missing or invalid, and `403` if it doesn't have the permission. Both have a plain text body. The other errors described on this page return JSON with an `error` message.
+
+## Create or replace a policy
+
+```bash
+PUT /api/content-protection/policies/:policyName
+```
+
+Creates a policy, or replaces it if it exists. A policy is shared: replacing it changes what users can edit in every document that it is assigned to.
+
+The policy name can have up to 191 characters: lowercase letters, digits, `-`, and `_`.
+
+The body is the [policy object](/docs/collaboration/content-protection/policy#the-policy-object).
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `version` | `number` | Yes | The version of the policy format. Only `2` is supported. |
+| `rules` | `object[]` | Yes | The [rules](/docs/collaboration/content-protection/policy#rules). An empty list allows no edits. |
+
+```bash
+curl --location --request PUT 'https://YOUR_APP_ID.collab.tiptap.cloud/api/content-protection/policies/locked-headings' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{
+  "version": 2,
+  "rules": [
+    { "allow": ["*"], "node": "*" },
+    { "except": ["*"], "node": { "type": "heading" } }
+  ]
+}'
+```
+
+**Example response**
+
+```json
+{
+  "name": "locked-headings",
+  "createdAt": "2026-12-29T10:00:00.000Z",
+  "updatedAt": "2026-12-29T10:00:00.000Z",
+  "policy": {
+    "version": 2,
+    "rules": [
+      { "allow": ["*"], "node": "*" },
+      { "except": ["*"], "node": { "type": "heading" } }
+    ]
+  }
+}
+```
+
+| Status | Meaning |
+| --- | --- |
+| `201` | The policy was created. |
+| `200` | The policy was replaced. |
+| `400` | The policy or its name is invalid. The `error` says what is wrong and where. See [Validation](/docs/collaboration/content-protection/policy#validation). |
+| `413` | The body is larger than 1 MiB. |
+
+## List policies
+
+```bash
+GET /api/content-protection/policies
+```
+
+Returns all policies without their rules, sorted by name.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/content-protection/policies' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+**Example response**
+
+```json
+[
+  {
+    "name": "locked-headings",
+    "createdAt": "2026-12-29T10:00:00.000Z",
+    "updatedAt": "2026-12-29T10:00:00.000Z"
+  }
+]
+```
+
+## Get a policy
+
+```bash
+GET /api/content-protection/policies/:policyName
+```
+
+Returns a policy with its rules. It returns `404` if the policy doesn't exist.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/content-protection/policies/locked-headings' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+The response has the same format as in [Create or replace a policy](#create-or-replace-a-policy).
+
+## Delete a policy
+
+```bash
+DELETE /api/content-protection/policies/:policyName
+```
+
+Deletes a policy that isn't assigned to any document.
+
+| Status | Meaning |
+| --- | --- |
+| `204` | The policy was deleted. |
+| `404` | The policy doesn't exist. |
+| `409` | The policy is still assigned to a document. Remove or change those assignments first. |
+
+```bash
+curl --location --request DELETE 'https://YOUR_APP_ID.collab.tiptap.cloud/api/content-protection/policies/locked-headings' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+## Assign the default policy
+
+```bash
+PUT /api/documents/:identifier/content-protection/default
+```
+
+Sets the default policy of a document, or replaces it. It applies to users without a group, to groups without a policy of their own, and to the API secret. See [Which policy applies](/docs/collaboration/content-protection/overview#which-policy-applies).
+
+The document doesn't have to exist yet. The policy has an effect once the document is linked to a [document profile](/docs/collaboration/document-profiles/overview). Deleting a document also removes its assignments.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `policy` | `string` | Yes | The name of the policy. |
+
+| Status | Meaning |
+| --- | --- |
+| `204` | The policy is assigned. |
+| `400` | The body is invalid, or the policy doesn't exist. |
+| `413` | The body is larger than 16 KiB. |
+
+```bash
+curl --location --request PUT 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/contract-1/content-protection/default' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "policy": "locked-headings" }'
+```
+
+## Assign a policy to a group
+
+```bash
+PUT /api/documents/:identifier/content-protection/groups/:group
+```
+
+Sets the policy of a user group on a document, or replaces it. It works like [Assign the default policy](#assign-the-default-policy), with the same body and statuses. It also returns `400` if the group name is invalid.
+
+`group` is the name of the group, as in the [`group` claim](/docs/collaboration/content-protection/permissions#user-groups) of the token. Encode special characters for the URL, for example `Legal%20team`. The name can have up to 191 characters. It can't start or end with a space, or contain control characters.
+
+```bash
+curl --location --request PUT 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/contract-1/content-protection/groups/editors' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "policy": "locked-headings" }'
+```
+
+## Get the policies of a document
+
+```bash
+GET /api/documents/:identifier/content-protection
+```
+
+Returns the names of the policies that are assigned to a document.
+
+```bash
+curl --location 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/contract-1/content-protection' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+**Example response**
+
+```json
+{
+  "default": "locked-headings",
+  "groups": { "editors": "locked-headings" }
+}
+```
+
+If the document has no policies or doesn't exist, `default` is `null` and `groups` is empty.
+
+## Remove the default policy
+
+```bash
+DELETE /api/documents/:identifier/content-protection/default
+```
+
+Removes the default policy of a document. If other groups still have a policy, users without one can't edit the document anymore. If it was the last policy, the document isn't protected anymore.
+
+It returns `204`, or `404` if the document has no default policy.
+
+```bash
+curl --location --request DELETE 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/contract-1/content-protection/default' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+## Remove the policy of a group
+
+```bash
+DELETE /api/documents/:identifier/content-protection/groups/:group
+```
+
+Removes the policy of a user group from a document. The default policy then applies to the group. If it was the last policy, the document isn't protected anymore.
+
+It returns `204`, or `404` if the group has no policy on the document.
+
+```bash
+curl --location --request DELETE 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/contract-1/content-protection/groups/editors' \
+--header 'Authorization: Bearer YOUR_JWT'
+```
+
+## Blocked REST API calls
+
+If a policy denies the change of a REST API call, the call fails with `403` and changes nothing. This applies to calls that [update a document](/docs/collaboration/documents/content-injection#update-a-document) or revert it to a version. Unlike a `403` for a missing permission, the body is JSON:
+
+```json
+{
+  "error": "Not allowed by the content protection policy: Content:Edit on text in default (after): locked by rule 1",
+  "code": "content_protection_denied",
+  "violation": {
+    "rule": 1,
+    "action": "Content:Edit",
+    "side": "after",
+    "field": "default",
+    "target": { "kind": "text" }
+  }
+}
+```
+
+`violation` describes the first change that isn't allowed. Use it to test your policies:
+
+| Property | Description |
+| --- | --- |
+| `rule` | The position of the `except` rule that locks the content, starting at `0`. It is `null` if no `allow` rule covers the change. |
+| `action` | The [action](/docs/collaboration/content-protection/policy#actions) that is locked or not allowed. |
+| `side` | `before` if the change isn't allowed in the document as it was, `after` if it isn't allowed in the result. |
+| `field` | The field of the document. |
+| `target` | What the change affects. `kind` is `node`, `mark`, or `text`. Nodes and marks also have a `type`. |

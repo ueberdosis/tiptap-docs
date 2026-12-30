@@ -1,0 +1,269 @@
+---
+title: Policy format
+tags:
+  - type: restricted
+  - type: alpha
+meta:
+  title: Policy format | Tiptap Collaboration Docs
+  description: Rules, selectors and actions of content protection policies, and how a change is decided.
+  category: Collaboration
+---
+
+A policy is a JSON object that says what users can change. Users can only change what its rules allow. You [store it with the REST API](/docs/collaboration/content-protection/api-reference#create-or-replace-a-policy) and assign it to the user groups of a document.
+
+This page describes version 2 of the format. The Document Server doesn't accept version 1.
+
+<Callout title="Policies don't hide content" type="info">
+  Everybody who can open the document can read all of it, including locked parts. To keep content
+  from a user, don't put it in the document.
+</Callout>
+
+## The policy object
+
+- `version` (`2`): Policy format version. Only `2` is supported.
+- `rules` (`object[]`): The [rules](#rules), in any order. An empty array allows no changes.
+
+```json
+{
+  "version": 2,
+  "rules": [
+    { "allow": ["*"], "node": "*" },
+    { "except": ["*"], "node": { "type": "heading" } },
+    { "except": ["*"], "field": "intro", "node": "*" }
+  ]
+}
+```
+
+This policy allows every change, except to headings and in the `intro` field.
+
+If a document has no policies, users can change everything that their token allows. See [Which policy applies](/docs/collaboration/content-protection/overview#which-policy-applies).
+
+## Rules
+
+A rule grants or locks actions on the Nodes or Marks that it selects.
+
+- `allow` or `except` (`array`): Exactly one of them. `allow` grants the [actions](#actions), `except` locks them. Use `["*"]` for all actions.
+- `node` or `mark` (`"*"` or `object`): Exactly one of them. Which Nodes or Marks the rule applies to. See [Selectors](#selectors).
+- `field` (`string`, optional): The document field that the rule applies to. Default: `"*"`, every field. See [Fields](#fields).
+
+The order of the rules doesn't matter. An `except` always wins over an `allow`.
+
+## Selectors
+
+| Selector                                                          | Matches                                  |
+| ----------------------------------------------------------------- | ---------------------------------------- |
+| `"node": "*"`                                                     | Every Node                               |
+| `"mark": "*"`                                                     | Every Mark                               |
+| `"node": { "type": "heading" }`                                   | Headings                                 |
+| `"node": { "type": ["heading", "paragraph"] }`                    | Headings and paragraphs                  |
+| `"node": { "attrs": { "locked": true } }`                         | Nodes whose `locked` attribute is `true` |
+| `"node": { "type": "heading", "attrs": { "level": [1, 2] } }`     | Headings of level 1 or 2                 |
+| `"mark": { "type": "link" }`                                      | Links                                    |
+
+- **Everything in a selector must match.** Several attributes must all match.
+- **A list means "any of".** This holds for `type` and for each attribute value.
+- **Values are compared as strings.** An attribute value is a string, a number or a boolean. `1` matches `"1"`, and `true` matches `"true"`.
+- **Default values count.** An attribute that isn't set has the default value from the schema in the [document profile](/docs/collaboration/document-profiles/overview).
+- **An attribute without a value never matches.** This is the case if its value is `null`. On a node, `null` counts as the default value if the attribute has one. Object and array values never match either.
+
+You can't select two things:
+
+- **Text.** Text is covered by the Nodes and Marks around it.
+- **The `doc` Node.** To lock a whole field, use `{ "except": ["*"], "field": "intro", "node": "*" }`.
+
+A type that isn't in the schema is valid and matches nothing, so a misspelled type in an `except` locks nothing. Test every policy with a real document before you rely on it.
+
+### Select one Node with UniqueID
+
+Add [UniqueID](/docs/editor/extensions/functionality/uniqueid) for the Node types, and select the Node by its `id` attribute:
+
+```json
+{
+  "except": ["*"],
+  "node": { "type": "paragraph", "attrs": { "id": "paragraph-id" } }
+}
+```
+
+If UniqueID uses a custom `attributeName`, use that name instead of `id`.
+
+## Actions
+
+Action names are case-insensitive.
+
+| Action         | Rules for       | What it covers                                                                                                              |
+| -------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `Content:Edit` | Nodes and Marks | Everything inside the Node, at any depth. On a Mark: the text that has the Mark, other Marks on it, and inline Nodes in it. |
+| `Attrs:Edit`   | Nodes and Marks | Changing attributes of the Node or Mark, such as a heading's level or a link's URL.                                         |
+| `Node:Insert`  | Nodes           | Adding the Node. What's inside it needs its own permission.                                                                 |
+| `Node:Delete`  | Nodes           | Removing the Node, together with everything inside it.                                                                      |
+| `Mark:Insert`  | Marks           | Adding the Mark to text.                                                                                                    |
+| `Mark:Delete`  | Marks           | Removing the Mark. The text stays.                                                                                          |
+| `*`            | Nodes and Marks | Every action that the rule can have.                                                                                        |
+
+A `Node` action in a rule for Marks, or a `Mark` action in a rule for Nodes, makes the policy invalid.
+
+### Limit `Attrs:Edit` to some attributes
+
+Write the action as an object with the names of the attributes. With these rules, users can edit the text of a task and tick its checkbox, but change no other attribute. They can't change the level of headings:
+
+```json
+{
+  "version": 2,
+  "rules": [
+    {
+      "allow": ["Content:Edit", { "action": "Attrs:Edit", "attrs": ["checked"] }],
+      "node": { "type": "taskItem" }
+    },
+    {
+      "except": [{ "action": "Attrs:Edit", "attrs": ["level"] }],
+      "node": { "type": "heading" }
+    }
+  ]
+}
+```
+
+### Operations without an action of their own
+
+| Operation             | What it is                                          |
+| --------------------- | --------------------------------------------------- |
+| Change a Node's type  | Removing the old Node and adding the new one        |
+| Move a Node           | Removing the Node and adding it in the new place    |
+| Wrap or unwrap a Node | Adding or removing the wrapper, and moving the Node |
+| Split a paragraph     | Editing its text and adding a paragraph             |
+| Join two paragraphs   | Removing one paragraph and editing the text of both |
+
+Each part needs permission.
+
+## How a change is decided
+
+A change is checked against the document before it and after it. What it removes is checked before, and what it adds is checked after. Attributes that change are checked on both sides. This way, users can't unlock content and edit it in the same change.
+
+A change is allowed if both of these are true:
+
+1. **No `except` locks anything that it touches.** This includes everything inside a Node that is added or removed.
+2. **An `allow` covers everything that it needs:**
+
+| Change              | Needs                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| Type or delete text | `Content:Edit`                                                                          |
+| Add a Node          | `Node:Insert` on the Node, and permission to add everything inside it                   |
+| Remove a Node       | `Node:Delete` on the Node. What's inside needs no permission, but it must not be locked |
+| Change attributes   | `Attrs:Edit` for each changed attribute, with the old attributes and with the new ones  |
+| Add a Mark          | `Mark:Insert`                                                                           |
+| Remove a Mark       | `Mark:Delete`                                                                           |
+
+`Content:Edit` on a Node above the change, or on a Mark around it, covers every change inside. In the same way, an `except` for `Content:Edit` locks everything inside, and no `allow` can open it again.
+
+If any part of a change isn't allowed, the whole change is denied. For example, pasting over editable and locked text leaves the document unchanged.
+
+### Attributes and locks
+
+**An attribute change can't move a Node or Mark into or out of an `except`.** For example, with this rule, users can't check or uncheck tasks either. Otherwise they could uncheck a task, edit it, and check it again:
+
+```json
+{
+  "except": ["Content:Edit"],
+  "node": { "type": "taskItem", "attrs": { "checked": true } }
+}
+```
+
+Give users who may switch a lock a group with a policy without that `except`.
+
+**A locked attribute also locks adding and removing.** Otherwise, users could replace a Node to change its attribute. A Node attribute with its default value doesn't count, unless the `except` selects Nodes by their attributes.
+
+### Marks
+
+- **Text must have the Mark to be allowed by a rule for it.** With `Content:Edit` on highlights, users can type highlighted text into a highlight, but no other text. If highlights are locked, users can't type other text into them either.
+- **Typed text can take Marks** from the text directly next to it, or from the text that it replaces. Any other Mark on it needs `Mark:Insert`.
+- **Deleting all text of a Mark removes the Mark.** This needs no `Mark:Delete`, but it's denied if an `except` locks `Mark:Delete`, or an attribute of the Mark. The Mark stays if some of its text stays, or if the new text has the same Mark.
+- **A Mark whose content is locked can't be added or removed.**
+- **Marks that are added or removed together can't allow each other.**
+- **An inline Node is inside a Mark** if the text on both sides of it has the Mark.
+- **Lock Nodes rather than Marks.** A lock on a Mark can be lost, for example when a user with more rights undoes a deletion.
+
+For example, users can edit everything, but they can't remove comments:
+
+```json
+{
+  "version": 2,
+  "rules": [
+    { "allow": ["*"], "node": "*" },
+    { "except": ["Mark:Delete"], "mark": { "type": "inlineThread" } }
+  ]
+}
+```
+
+If "30 days" has a comment, they can delete "days", but not "30 days". They can replace it with "60 days" if the new text has the comment.
+
+### Adding Nodes
+
+`Node:Insert` alone only allows adding an empty Node. To let users add clauses with any content, allow `Content:Edit` on them as well. Users can then also edit the existing clauses.
+
+Content that the schema requires needs permission, too. If a clause must contain a paragraph, adding a clause also needs `Node:Insert` on paragraphs, or `Content:Edit` on the clause.
+
+Users can't add a Node with locked content or attributes, alone or inside another Node.
+
+## Fields
+
+A shared document can have several fields, for example a title and a body. A rule with a `field` only applies to this field. This is the `field` option of the [Collaboration extension](/docs/editor/extensions/functionality/collaboration). It is `default` if you don't set it.
+
+Use the same names as in the [document profile](/docs/collaboration/document-profiles/api-reference#create-a-version). If the profile has no schema for a field, attributes in it have no default values.
+
+A field can also hold other data than Nodes, for example a map of settings. Only rules with `"node": "*"` apply to it, and changing it needs `Content:Edit`.
+
+## Validation
+
+The Document Server checks a policy before it stores it. If the policy is invalid, the request fails with `400` and the stored policy stays as it was. The `error` says what is wrong and where, for example:
+
+```json
+{
+  "error": "Invalid content protection policy. rules[0].allow[0]: unknown action \"Content:Edits\""
+}
+```
+
+These policies are invalid:
+
+- Policies with another version.
+- Unknown keys and unknown actions.
+- Rules without exactly one of `allow` and `except`, and exactly one of `node` and `mark`.
+- Empty lists and empty selectors. Only `rules` can be empty.
+- `Attrs:Edit` objects without attribute names.
+- Attribute values that aren't strings, numbers or booleans.
+- Rules for fields whose name starts with `__tiptapcollab__`.
+
+## Which edits are checked
+
+The policy applies to everything that changes the content of an existing document: edits in the editor, undo, reverting to a version, and REST API calls.
+
+The policy doesn't apply to:
+
+- **Creating, deleting, and importing documents.** The permissions of the token decide.
+- **Threads and comments.** Only the comment Mark or Node in the document is part of the content.
+- **Users who can only comment.** With `Documents:Comment`, they can also comment on locked text, but they can't edit it.
+
+## Example: fill in Slots
+
+With this policy, users can only fill in [Slots](/docs/composable-docs/slots/getting-started/overview):
+
+```json
+{
+  "version": 2,
+  "rules": [
+    { "allow": ["Content:Edit"], "node": { "type": ["blockSlot", "inlineSlot"] } },
+    {
+      "allow": [{ "action": "Attrs:Edit", "attrs": ["value"] }],
+      "node": { "type": ["blockValueSlot", "inlineValueSlot"] }
+    },
+    {
+      "except": [
+        "Node:Insert",
+        "Node:Delete",
+        { "action": "Attrs:Edit", "attrs": ["id", "config", "variable"] }
+      ],
+      "node": { "type": ["blockSlot", "inlineSlot", "blockValueSlot", "inlineValueSlot"] }
+    }
+  ]
+}
+```
+
+The `except` protects Slots that are nested in another Slot.

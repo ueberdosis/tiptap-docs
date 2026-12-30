@@ -1,0 +1,108 @@
+---
+title: Server-side content protection
+keywords: [restrict editing, locked regions, user groups]
+tags:
+  - type: restricted
+  - type: alpha
+meta:
+  title: Server-side content protection | Tiptap Collaboration Docs
+  description: Decide on the Document Server which parts of a document each group of users can edit.
+  category: Collaboration
+---
+
+Content protection decides which parts of a document each user can edit. You write the rules in a policy, and assign policies to the user groups of a document. The Document Server checks every edit and only applies the ones that the policy allows.
+
+<Callout title="Policies don't hide content" type="info">
+  Content protection only limits editing. Everybody who can open the document can read all of it.
+</Callout>
+
+You need two things before you start:
+
+- **Access:** content protection is available to selected enterprise customers. On Tiptap Cloud, [contact our team](https://tiptap.dev/contact-sales?form=pilot-program) to turn it on. On-premises, set the [setting](/docs/collaboration/operations/configure#create-or-overwrite-settings) `content_protection_enabled` to `1`.
+- **A document profile:** policies only have an effect on documents that are [linked to a document profile](/docs/collaboration/document-profiles/overview).
+
+## Add the user group to the JWT
+
+Add the `group` claim to the JWT that your users connect with:
+
+```json
+{
+  "aud": "Documents",
+  "sub": "user-1",
+  "group": "editors",
+  "permissions": [{ "action": "Documents:Write", "resource": "DOCUMENT_NAME" }]
+}
+```
+
+You choose the names of the groups. A user has one group at most. The group doesn't give access to documents: a policy can only limit what `Documents:Write` allows.
+
+## Create a policy
+
+On the server, create a policy. With this one, users can edit everything except headings:
+
+```bash
+curl --location --request PUT 'https://YOUR_APP_ID.collab.tiptap.cloud/api/content-protection/policies/locked-headings' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{
+  "version": 2,
+  "rules": [
+    { "allow": ["*"], "node": "*" },
+    { "except": ["*"], "node": { "type": "heading" } }
+  ]
+}'
+```
+
+- `YOUR_APP_ID` is your [document server ID](https://cloud.tiptap.dev/v2/configuration/document-server)
+- `YOUR_JWT` is a JWT token with [permissions to manage content protection](/docs/collaboration/content-protection/permissions)
+
+See [Policy format](/docs/collaboration/content-protection/policy) for all rules.
+
+## Assign the policy to a document
+
+Assign the policy to the group `editors`:
+
+```bash
+curl --location --request PUT 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/content-protection/groups/editors' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "policy": "locked-headings" }'
+```
+
+Also assign a default policy. It applies to everybody else:
+
+```bash
+curl --location --request PUT 'https://YOUR_APP_ID.collab.tiptap.cloud/api/documents/DOCUMENT_NAME/content-protection/default' \
+--header 'Authorization: Bearer YOUR_JWT' \
+--header 'Content-Type: application/json' \
+--data '{ "policy": "locked-headings" }'
+```
+
+Policies and assignments also apply to users who are already connected.
+
+## What happens to blocked edits
+
+Open the document as a user of the group `editors`, and type into a heading. The server doesn't apply the edit, and the editor goes back to the content of the server. Edits in a paragraph are saved as usual.
+
+The editor doesn't know the policy, so users can type in protected content and then see their text disappear, without a message. Edits that a user makes offline can arrive as one change. If the policy denies one of them, all of them are lost.
+
+A REST API call that edits protected content fails with [status `403`](/docs/collaboration/content-protection/api-reference#blocked-rest-api-calls).
+
+## Which policy applies
+
+For each user and document, the server uses the first of these that exists:
+
+1. The policy that is assigned to the user's group.
+2. The default policy of the document. It is for users without a group, and for groups without a policy of their own.
+3. If only other groups have a policy, the user can't edit the document.
+4. If the document has no policies, it isn't protected. Only the permissions of the token count.
+
+**Give every protected document a default policy.** To make a document read-only for everybody else, use a policy with [no rules](/docs/collaboration/content-protection/policy#the-policy-object).
+
+## Keep documents protected
+
+- **Policies also apply to your backend.** They limit REST API calls that edit a document, even with `Documents:Api:All` or the API secret. The API secret has no group, so it gets the default policy. If your backend has to edit protected content, sign its token with a `group` of its own, and assign a policy to that group that allows the edits.
+- **Keep management tokens on your server.** A token with `Documents:Api:ContentProtection:Write` can change what everybody can edit.
+- **Unlinking the document profile ends the protection.** Only give `Documents:Profiles:Link` to tokens that stay on your server.
+- **Removing the last policy ends the protection, too.** To lock a document for everybody, assign a policy with no rules as the default policy instead.
+- **Creating, deleting, and importing documents isn't limited.** See [Which edits are checked](/docs/collaboration/content-protection/policy#which-edits-are-checked).
