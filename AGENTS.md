@@ -35,6 +35,21 @@ New content goes to latest only.
 
 Use it on API reference pages where repeated subheadings such as Parameters and Returns bury the names of the functions, commands or types. Pick the level so each entry left names a real thing. Skip pages whose subheadings are distinct.
 
+### REST API endpoints
+
+`<OpenAPIPage>` shows endpoints from an OpenAPI file in Fumadocs' API view.
+
+1. Put the file in `content/openapi/` and add it to `documents` in `src/lib/openapi.ts`. This repository is public, so remove internal endpoints and notes from the file first.
+2. Write a heading for each endpoint, then the component with that endpoint:
+
+```mdx
+## Get a document
+
+<OpenAPIPage document="my-api" operations={[{ path: '/api/documents/{name}', method: 'get' }]} />
+```
+
+The page and its Markdown version contain only the listed endpoints and the schemas they use. The build doesn't check them: if the file doesn't have one, the page shows an error when it is opened. Open each page you change.
+
 ## Fumadocs first
 
 The site stays on native Fumadocs. Use its components and layouts directly. Change them only through what Fumadocs offers: props, `className`, slots. For how the site looks and the order of these options, follow `.agents/skills/tiptap-docs-ui/SKILL.md`.

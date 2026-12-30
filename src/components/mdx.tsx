@@ -9,6 +9,7 @@ import { EnterpriseCard } from '@/components/enterprise-card';
 import { FeatureCard } from '@/components/feature-card';
 import { HeaderDemo } from '@/components/header-demo';
 import { IncidentCard } from '@/components/incident-card';
+import { OpenAPIPage } from '@/components/openapi-page';
 
 /** The page header shows the intro under the title (`remarkIntro`), so the body skips it. */
 const Intro = () => null;
@@ -31,6 +32,7 @@ export function getMDXComponents(components?: MDXComponents) {
     HeaderDemoInHeader,
     IncidentCard,
     Intro,
+    OpenAPIPage,
     ...components,
   } satisfies MDXComponents;
 }

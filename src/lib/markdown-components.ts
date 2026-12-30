@@ -1,7 +1,9 @@
 import { asMarkdown, md } from 'fumadocs-core/server';
 import type { MDXComponents } from 'mdx/types';
 import type { ReactNode } from 'react';
+import type { OpenAPIPageProps } from '@/components/openapi-page';
 import { getDemoBaseUrl } from '@/lib/demo-base-urls';
+import { getOpenAPIDocument } from '@/lib/openapi';
 import type { VersionName } from '@/lib/versions';
 
 type Children = { children?: ReactNode };
@@ -84,6 +86,13 @@ function FeatureCard({
   return listItem(title, href ?? actions[0]?.href, children);
 }
 
+/** The endpoints as an OpenAPI file with nothing else in it. */
+async function OpenAPIPage({ document, operations }: OpenAPIPageProps) {
+  asMarkdown();
+  const openapi = await getOpenAPIDocument(document, operations);
+  return `\n\`\`\`json\n${JSON.stringify(openapi, null, 2)}\n\`\`\`\n\n`;
+}
+
 type CodeDemoProps = { src?: string; path?: string; isPro?: boolean; externalTitle?: string };
 
 function CodeDemo({
@@ -126,6 +135,7 @@ export function getMarkdownComponents(version: VersionName): MDXComponents {
     IncidentCard: Card,
     // Content, so the Markdown keeps it as the first paragraph
     Intro: ChildrenOnly,
+    OpenAPIPage,
     Step: ChildrenOnly,
     Steps: ChildrenOnly,
     Tab,
