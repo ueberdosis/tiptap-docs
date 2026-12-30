@@ -2,7 +2,7 @@
 import { Menu } from '@base-ui/react/menu';
 /**
  * Copy of the Fumadocs Spacious sidebar slot (`fumadocs-ui/layouts/spacious/slots/sidebar`,
- * fumadocs-ui 16.17.8), for `slots.sidebar` of the Spacious `DocsLayout`. Compare it with that file
+ * fumadocs-ui 16.18.4), for `slots.sidebar` of the Spacious `DocsLayout`. Compare it with that file
  * on every Fumadocs update.
  *
  * Changes:
